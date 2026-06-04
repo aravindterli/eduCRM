@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../utils/auth';
 import prisma from '../config/prisma';
 import { Sector } from '@prisma/client';
+import { revocationStore } from '../utils/revocationStore';
 
 export interface AuthRequest extends Request {
   user?: any;
@@ -19,6 +20,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   const decoded = verifyToken(token);
   if (!decoded) {
     return res.status(401).json({ message: 'Invalid or expired token' });
+  }
+
+  // Check if this user's SSO session has been remotely revoked (back-channel logout)
+  if (decoded.email && revocationStore.isRevoked(decoded.email)) {
+    return res.status(401).json({
+      message: 'Your session has been terminated. Please sign in again via SSO.',
+      code: 'SESSION_REVOKED',
+    });
   }
 
   const user = await prisma.user.findUnique({

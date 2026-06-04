@@ -114,6 +114,30 @@ export default function LoginPage() {
               {loading ? <Loader2 className="animate-spin" size={16} /> : 'Sign In To Dashboard'}
             </button>
           </div>
+
+          <div className="relative my-4 flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-black/5"></div>
+            </div>
+            <span className="relative px-3 bg-white text-[9px] font-bold text-[#BBB] uppercase tracking-widest leading-none">
+              Or Connect Instantly
+            </span>
+          </div>
+
+          <div>
+            <button
+              type="button"
+              onClick={() => {
+                const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+                const authentikLoginUrl = apiBase.replace('/api/v1', '/api/auth/login/authentik');
+                window.location.href = authentikLoginUrl;
+              }}
+              className="w-full bg-[#F5F1EB] hover:bg-[#EAE5DF] text-[#1A1A1A] py-3.5 rounded-[8px] font-bold text-sm border border-black/5 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
+            >
+              <Shield size={16} className="text-[#1A1A1A]" />
+              Sign In with SSO
+            </button>
+          </div>
         </form>
 
         <p className="relative z-10 text-center mt-8 text-[10px] font-bold text-[#BBB] uppercase tracking-widest leading-none">

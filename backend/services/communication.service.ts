@@ -101,7 +101,7 @@ export class CommunicationService {
         socketTimeout: 10000,
       });
 
-      const frontendUrl = process.env.CORS_ORIGIN || 'http://localhost:3000';
+      const frontendUrl = process.env.CORS_ORIGIN || 'http://localhost:3002';
       const uploadLink = `${frontendUrl}/apply?applicationId=${application.id}&tenantId=${tenantId}`;
 
       const sector = tenant.sector || 'GENERIC';

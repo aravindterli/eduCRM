@@ -38,7 +38,7 @@ const PORT = process.env.PORT || 5000;
 const allowedOrigins = [
   'https://crm.thefoundrys.com',
   'https://thefoundrys.com',
-  'http://localhost:3000',
+  'http://localhost:3002',
   'http://localhost:5000'
 ];
 
@@ -64,9 +64,18 @@ app.use('/uploads', express.static(path.join(__dirname, '../../uploads')));
 
 // Swagger API Documentation Console Sandbox
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+import { ssoWebhook, ssoCallback, ssoMetadata } from '../controllers/sso.controller';
+import { authentikLogin, authentikCallback } from '../controllers/authentik.controller';
 
 // API Routes v1
+app.post('/api/auth/webhook', ssoWebhook);
+app.post('/api/auth/sso-callback', ssoCallback);
+app.get('/api/auth/metadata', ssoMetadata);
+app.get('/api/auth/login/authentik', authentikLogin);
+app.get('/api/auth/callback/authentik', authentikCallback);
+
 app.use('/api/v1/auth', authRoutes);
+
 app.use('/api/v1/leads', leadRoutes);
 app.use('/api/v1/campaigns', campaignRoutes);
 app.use('/api/v1/counseling', counselingRoutes);

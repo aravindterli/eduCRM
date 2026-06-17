@@ -11,7 +11,7 @@ export const login = async (req: Request, res: Response) => {
   try {
     const user = await prisma.user.findUnique({
       where: { email },
-      include: { 
+      include: {
         role: true,
         tenant: true
       },
@@ -22,9 +22,9 @@ export const login = async (req: Request, res: Response) => {
     }
 
     // Permissions are now fully driven by the tenant-specific Role object
-    const token = generateToken({ 
-      id: user.id, 
-      email: user.email, 
+    const token = generateToken({
+      id: user.id,
+      email: user.email,
       role: user.role.type,
       tenantId: user.tenantId,
       sector: user.tenant?.sector || 'GENERIC'
@@ -52,45 +52,45 @@ export const login = async (req: Request, res: Response) => {
 };
 
 export const register = async (req: Request, res: Response) => {
-    const { name, email, password, roleType, tenantId } = req.body;
-    const creator = (req as any).user;
+  const { name, email, password, roleType, tenantId } = req.body;
+  const creator = (req as any).user;
 
-    try {
-      const existingUser = await prisma.user.findUnique({ where: { email } });
-      if (existingUser) {
-        return res.status(400).json({ message: 'User already exists' });
-      }
+  try {
+    const existingUser = await prisma.user.findUnique({ where: { email } });
+    if (existingUser) {
+      return res.status(400).json({ message: 'User already exists' });
+    }
 
-      const hashedPassword = await hashPassword(password);
+    const hashedPassword = await hashPassword(password);
 
-      // If tenantId not provided, use creator's tenantId
-      const targetTenantId = tenantId || creator?.tenantId || null;
-      if (!targetTenantId) {
-        return res.status(400).json({ message: 'Tenant ID is required' });
-      }
+    // If tenantId not provided, use creator's tenantId
+    const targetTenantId = tenantId || creator?.tenantId || null;
+    if (!targetTenantId) {
+      return res.status(400).json({ message: 'Tenant ID is required' });
+    }
 
-      const role = await prisma.role.findUnique({
-        where: {
-          tenantId_type: {
-            tenantId: targetTenantId,
-            type: roleType
-          }
-        }
-      });
-
-      if (!role) {
-        return res.status(400).json({ message: 'Invalid role' });
-      }
-
-      const user = await prisma.user.create({
-        data: {
-          name,
-          email,
-          password: hashedPassword,
-          roleId: role.id,
+    const role = await prisma.role.findUnique({
+      where: {
+        tenantId_type: {
           tenantId: targetTenantId,
-        },
-      });
+          type: roleType
+        }
+      }
+    });
+
+    if (!role) {
+      return res.status(400).json({ message: 'Invalid role' });
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        name,
+        email,
+        password: hashedPassword,
+        roleId: role.id,
+        tenantId: targetTenantId,
+      },
+    });
 
     res.status(201).json({ message: 'User created successfully' });
   } catch (error: any) {
@@ -111,9 +111,9 @@ export const getTenantBranding = async (req: any, res: Response) => {
     const tenant = await prisma.tenant.findUnique({
       where: { id: req.user.tenantId },
     });
-    
+
     if (!tenant) return res.status(404).json({ message: 'Tenant not found' });
-    
+
     const config = tenant.config as any;
     res.json({
       name: tenant.name,
@@ -128,7 +128,7 @@ export const getUsers = async (req: Request, res: Response) => {
   try {
     const user = (req as any).user;
     const where: any = {};
-    
+
     if (user?.tenantId) {
       where.tenantId = user.tenantId;
     }
@@ -138,7 +138,7 @@ export const getUsers = async (req: Request, res: Response) => {
       include: { role: true },
       orderBy: { createdAt: 'desc' },
     });
-    
+
     const formattedUsers = users.map(user => ({
       id: user.id,
       name: user.name,
@@ -298,7 +298,7 @@ export const inviteUser = async (req: any, res: Response) => {
     });
 
     const tenantName = invitation.tenant.name;
-    const inviteLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/accept-invite?token=${token}`;
+    const inviteLink = `${process.env.FRONTEND_URL || 'http://localhost:3002'}/accept-invite?token=${token}`;
 
     try {
       const smtpCreds = await ConnectorCredentials.getSmtp(creator.tenantId);
@@ -382,7 +382,7 @@ export const getInvitations = async (req: any, res: Response) => {
 
 export const resendInvitation = async (req: any, res: Response) => {
   const { id } = req.params;
-  
+
   try {
     const invitation = await prisma.invitation.findUnique({
       where: { id, tenantId: req.user.tenantId },
@@ -394,7 +394,7 @@ export const resendInvitation = async (req: any, res: Response) => {
     }
 
     const tenantName = invitation.tenant.name;
-    const inviteLink = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/accept-invite?token=${invitation.token}`;
+    const inviteLink = `${process.env.FRONTEND_URL || 'http://localhost:3002'}/accept-invite?token=${invitation.token}`;
 
     try {
       const smtpCreds = await ConnectorCredentials.getSmtp(req.user.tenantId);

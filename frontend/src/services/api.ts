@@ -21,11 +21,17 @@ api.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       const { logout } = useAuthStore.getState();
-      
+
       localStorage.removeItem('centracrm_token');
       localStorage.removeItem('centracrm_user');
-      
-      logout(); // This clears the state and triggers MainLayout redirect
+      logout();
+
+      // If the server explicitly told us the SSO session was revoked,
+      // redirect to the SSO logout page for a clear user-facing message.
+      const code = error.response?.data?.code;
+      if (code === 'SESSION_REVOKED' && typeof window !== 'undefined') {
+        window.location.href = '/sso-logout';
+      }
     }
     return Promise.reject(error);
   }

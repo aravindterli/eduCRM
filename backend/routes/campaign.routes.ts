@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createCampaign, getROI, updateCampaign, deleteCampaign, handleBulkBroadcast, getBroadcastHistory } from '../controllers/campaign.controller';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, authorize, checkPermission } from '../middleware/auth';
 import multer from 'multer';
 
 const upload = multer({ dest: 'uploads/temp/' });
@@ -11,11 +11,11 @@ const router = Router();
 router.use(authenticate);
 router.use(authorize(['ADMIN', 'MARKETING_TEAM']));
 
-router.post('/', createCampaign);
-router.get('/broadcasts/history', getBroadcastHistory);
-router.post('/broadcast', upload.single('file'), handleBulkBroadcast);
-router.get('/roi', getROI);
-router.patch('/:id', updateCampaign);
-router.delete('/:id', deleteCampaign);
+router.post('/', checkPermission('marketing', 'write'), createCampaign);
+router.get('/broadcasts/history', checkPermission('broadcast', 'read'), getBroadcastHistory);
+router.post('/broadcast', upload.single('file'), checkPermission('broadcast', 'write'), handleBulkBroadcast);
+router.get('/roi', checkPermission('marketing', 'read'), getROI);
+router.patch('/:id', checkPermission('marketing', 'edit'), updateCampaign);
+router.delete('/:id', checkPermission('marketing', 'delete'), deleteCampaign);
 
 export default router;

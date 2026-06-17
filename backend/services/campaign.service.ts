@@ -8,12 +8,15 @@ export class CampaignService {
         source: data.source,
         startDate: data.startDate ? new Date(data.startDate) : undefined,
         endDate: data.endDate ? new Date(data.endDate) : undefined,
+        tenantId: data.tenantId
       },
     });
   }
 
-  async getCampaignROI() {
+  async getCampaignROI(tenantId?: string) {
+    const where = tenantId ? { tenantId } : {};
     const campaigns = await prisma.campaign.findMany({
+      where,
       include: {
         leads: {
           include: {
@@ -39,7 +42,13 @@ export class CampaignService {
     });
   }
   
-  async updateCampaign(id: string, data: any) {
+  async updateCampaign(id: string, data: any, tenantId?: string) {
+    if (tenantId) {
+      const existing = await prisma.campaign.findUnique({ where: { id } });
+      if (!existing || existing.tenantId !== tenantId) {
+        throw new Error('Unauthorized access to this campaign');
+      }
+    }
     return await prisma.campaign.update({
       where: { id },
       data: {
@@ -51,7 +60,13 @@ export class CampaignService {
     });
   }
 
-  async deleteCampaign(id: string) {
+  async deleteCampaign(id: string, tenantId?: string) {
+    if (tenantId) {
+      const existing = await prisma.campaign.findUnique({ where: { id } });
+      if (!existing || existing.tenantId !== tenantId) {
+        throw new Error('Unauthorized access to this campaign');
+      }
+    }
     return await prisma.campaign.delete({
       where: { id },
     });

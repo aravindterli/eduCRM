@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import LeadService from '../services/lead.service';
 import { z } from 'zod';
+import prisma from '../config/prisma';
 
 const lmsLeadSchema = z.object({
   name: z.string().min(2),
@@ -9,9 +10,11 @@ const lmsLeadSchema = z.object({
   location: z.string().optional(),
   eduBackground: z.string().optional(),
   qualification: z.string().optional(),
-  interestedProgramId: z.string().optional(),
+  interestedCatalogId: z.string().optional(),
+  interestedProgramId: z.string().optional(), // backwards compatibility
   leadSource: z.string(),
-  campaignId: z.string().optional()
+  campaignId: z.string().optional(),
+  tenantId: z.string().optional()
 });
 
 export class LMSController {
@@ -19,7 +22,16 @@ export class LMSController {
     try {
       const parsedData = lmsLeadSchema.parse(req.body);
       
-      const lead = await LeadService.createLead(parsedData);
+      const firstTenant = await prisma.tenant.findFirst();
+      const tenantId = parsedData.tenantId || (req as any).tenantId || firstTenant?.id || '';
+      
+      const { interestedCatalogId, interestedProgramId, tenantId: _, ...rest } = parsedData;
+      const catalogId = interestedCatalogId || interestedProgramId;
+      
+      const lead = await LeadService.createLead(tenantId, {
+        ...rest,
+        interestedCatalogId: catalogId
+      });
       
       res.status(201).json({
         message: 'Lead captured successfully from LMS',

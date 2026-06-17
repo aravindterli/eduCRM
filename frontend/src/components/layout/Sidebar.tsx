@@ -1,8 +1,9 @@
 import React from 'react';
-import { LayoutDashboard, Users, FileText, CreditCard, Calendar, BarChart3, Settings, LogOut, Megaphone, Book, Video, MessageSquare, CalendarClock, Send, Filter, Building, Layout, ChevronLeft, ChevronRight, Plug, Folder } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, CreditCard, Calendar, BarChart3, Settings, LogOut, Megaphone, Book, Video, MessageSquare, CalendarClock, Send, Filter, Building, Layout, ChevronLeft, ChevronRight, Plug, Folder, MessageCircle, MessageCircleMore } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
+import { useChatStore } from '@/store/useChatStore';
 
 const sidebarItems = [
   { icon: LayoutDashboard, label: 'Dashboard', href: '/', roles: ['SUPERADMIN', 'ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR', 'FINANCE'] },
@@ -19,16 +20,16 @@ const sidebarItems = [
   { icon: Megaphone, label: 'Marketing', href: '/marketing', roles: ['ADMIN', 'MARKETING_TEAM'], permissionModule: 'marketing' },
   { icon: Users, label: 'Leads', href: '/leads', roles: ['ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR'], permissionModule: 'leads' },
   { icon: Filter, label: 'Nurturing', href: '/leads/nurturing', roles: ['ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR'], permissionModule: 'nurturing' },
-  { icon: CalendarClock, label: 'Meetings', href: '/follow-ups', roles: ['ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR'], permissionModule: 'leads' },
-  { icon: Calendar, label: 'Counseling', href: '/counseling', roles: ['ADMIN', 'TELECALLER', 'COUNSELOR'], sectorLabels: { REAL_ESTATE: 'Site Visits', HEALTHCARE: 'Consultations' }, permissionModule: 'leads' },
-  { icon: FileText, label: 'Applications', href: '/applications', roles: ['ADMIN', 'COUNSELOR'], sectorLabels: { REAL_ESTATE: 'Bookings' }, permissionModule: 'leads' },
-  { icon: Folder, label: 'Documents', href: '/documents', roles: ['SUPERADMIN', 'ADMIN', 'COUNSELOR'], permissionModule: 'leads' },
+  { icon: CalendarClock, label: 'Meetings', href: '/follow-ups', roles: ['ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR'], permissionModule: 'meetings' },
+  { icon: Calendar, label: 'Counseling', href: '/counseling', roles: ['ADMIN', 'TELECALLER', 'COUNSELOR'], sectorLabels: { REAL_ESTATE: 'Site Visits', HEALTHCARE: 'Consultations' }, permissionModule: 'counseling' },
+  { icon: FileText, label: 'Applications', href: '/applications', roles: ['ADMIN', 'COUNSELOR'], sectorLabels: { REAL_ESTATE: 'Bookings' }, permissionModule: 'applications' },
+  { icon: Folder, label: 'Documents', href: '/documents', roles: ['SUPERADMIN', 'ADMIN', 'COUNSELOR'], permissionModule: 'documents' },
   { icon: CreditCard, label: 'Finances', href: '/finances', roles: ['ADMIN', 'FINANCE'], permissionModule: 'finance' },
-  { icon: Book, label: 'Programs', href: '/programs', roles: ['ADMIN'], sectorLabels: { REAL_ESTATE: 'Properties', HEALTHCARE: 'Medical Services', GENERIC: 'Offerings' }, permissionModule: 'settings' },
+  { icon: Book, label: 'Catalog', href: '/catalog', roles: ['ADMIN'], sectorLabels: { REAL_ESTATE: 'Properties', HEALTHCARE: 'Medical Services', GENERIC: 'Offerings' }, permissionModule: 'programs' },
   { icon: BarChart3, label: 'Reports', href: '/reports', roles: ['ADMIN', 'MARKETING_TEAM', 'FINANCE'], permissionModule: 'reports' },
-  { icon: Video, label: 'Webinars', href: '/webinars', roles: ['ADMIN', 'MARKETING_TEAM'], hiddenSectors: ['REAL_ESTATE'], permissionModule: 'marketing' },
-  { icon: MessageSquare, label: 'Templates', href: '/settings/templates', roles: ['ADMIN', 'MARKETING_TEAM', 'COUNSELOR'], permissionModule: 'settings' },
-  { icon: Send, label: 'Bulk Broadcast', href: '/broadcast', roles: ['ADMIN', 'MARKETING_TEAM', 'COUNSELOR'], permissionModule: 'marketing' },
+  { icon: Video, label: 'Webinars', href: '/webinars', roles: ['ADMIN', 'MARKETING_TEAM'], hiddenSectors: ['REAL_ESTATE', 'HEALTHCARE', 'GENERIC'], permissionModule: 'webinars' },
+  { icon: MessageSquare, label: 'Templates', href: '/settings/templates', roles: ['ADMIN', 'MARKETING_TEAM', 'COUNSELOR'], permissionModule: 'templates' },
+  { icon: Send, label: 'Bulk Broadcast', href: '/broadcast', roles: ['ADMIN', 'MARKETING_TEAM', 'COUNSELOR'], permissionModule: 'broadcast' },
   { icon: Plug, label: 'Connectors', href: '/settings?tab=connectors', roles: ['ADMIN'], permissionModule: 'settings' },
 ];
 
@@ -39,9 +40,12 @@ interface SidebarProps {
 
 export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
   const { user, logout, hasPermission } = useAuthStore();
+  const { toggleChat, unreadCounts, isChatOpen } = useChatStore();
   const router = useRouter();
   const pathname = usePathname();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
+
+  const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
 
   const handleLogout = () => {
     logout();
@@ -80,9 +84,11 @@ export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
     <aside className="fixed left-0 top-0 h-screen w-16 bg-white border-r border-border flex flex-col z-50 shadow-[4px_0_24px_-4px_rgba(26,26,26,0.02)]">
       {/* squircle logo */}
       <div className="p-4 flex items-center justify-center border-b border-border h-20 shrink-0">
-        <div className="w-12 h-12 bg-[#1A1A1A] rounded-[16px] flex items-center justify-center text-white font-bold text-lg shadow-sm">
-          P
-        </div>
+        <Link href="/" title="CentraCRM">
+          <div className="w-12 h-12 bg-[#1A1A1A] hover:bg-black/90 rounded-[16px] flex items-center justify-center text-white font-black text-xl shadow-sm transition-all hover:scale-105 cursor-pointer">
+            C
+          </div>
+        </Link>
       </div>
 
       {/* icon-only navigation with small labels */}
@@ -105,7 +111,7 @@ export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
               >
                 <item.icon size={20} className="transition-transform duration-200 group-hover:scale-105 text-black" />
               </Link>
-              <span className={`text-[8px] font-bold mt-0.5 text-center truncate w-full px-1.5 tracking-tight uppercase ${isActive ? 'text-[#1A1A1A]' : 'text-slate-400'}`}>
+              <span className={`text-[9px] font-bold mt-0.5 text-center truncate w-full px-1 tracking-tight ${isActive ? 'text-[#1A1A1A]' : 'text-slate-400'}`}>
                 {label}
               </span>
             </div>
@@ -114,7 +120,34 @@ export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
       </nav>
 
       {/* footer settings / logout with small labels */}
-      <div className="p-4 border-t border-border flex flex-col items-center gap-4 shrink-0 w-full">
+      <div className="py-4 px-2 border-t border-border flex flex-col items-center gap-4 shrink-0 w-full">
+        <div className='w-full flex flex-col items-center justify-center'>
+          <div className="w-10 h-[1px] bg-black" />
+        </div>
+        {/* Team Chat Button */}
+        <div className="relative w-full flex flex-col items-center justify-center">
+          {isChatOpen && (
+            <div className="absolute left-0 w-1 h-8 bg-[#1A1A1A] rounded-r-md" />
+          )}
+          <button
+            onClick={toggleChat}
+            className={`w-8 h-8 rounded-[8px] flex items-center justify-center transition-all duration-200 group relative ${isChatOpen
+              ? 'bg-[#F5F1EB] text-[#1A1A1A] shadow-sm'
+              : 'text-slate-400 hover:bg-[#1A1A1A]/5 hover:text-[#1A1A1A]'
+              }`}
+            title="Team Chat"
+          >
+            <MessageCircleMore size={20} className="transition-transform duration-200 group-hover:scale-105 text-black" />
+            {totalUnread > 0 && (
+              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[8px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                {totalUnread > 9 ? '9+' : totalUnread}
+              </span>
+            )}
+          </button>
+          <span className={`text-[9px] font-bold mt-0.5 text-center truncate w-full px-1 tracking-tight ${isChatOpen ? 'text-[#1A1A1A]' : 'text-slate-400'}`}>
+            Chat
+          </span>
+        </div>
         <div className="relative w-full flex flex-col items-center justify-center">
           {pathname === '/settings' && (
             <div className="absolute left-0 w-1 h-8 bg-[#1A1A1A] rounded-r-md" />
@@ -129,9 +162,9 @@ export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           >
             <Settings size={20} className={pathname === '/settings' ? '' : 'group-hover:rotate-45 transition-transform duration-300 text-black'} />
           </Link>
-          {/* <span className={`text-[8px] font-bold mt-0.5 text-center truncate w-full px-1.5 tracking-tight uppercase ${pathname === '/settings' ? 'text-[#1A1A1A]' : 'text-slate-400'}`}>
+          <span className={`text-[9px] font-bold mt-0.5 text-center truncate w-full px-1 tracking-tight ${pathname === '/settings' ? 'text-[#1A1A1A]' : 'text-slate-400'}`}>
             Settings
-          </span> */}
+          </span>
         </div>
         <div className="w-full flex flex-col items-center justify-center">
           <button
@@ -141,7 +174,7 @@ export const Sidebar = ({ isCollapsed = false, onToggle }: SidebarProps) => {
           >
             <LogOut size={20} className="group-hover:scale-105 transition-transform duration-200" />
           </button>
-          <span className="text-[8px] font-bold mt-0.5 text-red-500 text-center truncate w-full px-1.5 tracking-tight uppercase">
+          <span className="text-[9px] font-bold mt-0.5 text-red-500 text-center truncate w-full px-1 tracking-tight">
             Logout
           </span>
         </div>

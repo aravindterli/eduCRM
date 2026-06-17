@@ -8,7 +8,12 @@ export class NotificationRuleController {
 
   async getRules(req: Request, res: Response) {
     try {
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
       const rules = await db.notificationRule.findMany({
+        where: { tenantId },
         orderBy: { createdAt: 'desc' },
         include: { template: { select: { id: true, name: true, channel: true } } },
       });
@@ -21,12 +26,25 @@ export class NotificationRuleController {
 
   async createRule(req: Request, res: Response) {
     try {
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
       const { name, description, trigger, channel, templateId, offsets, isActive } = req.body;
       if (!name || !trigger || !channel || !offsets?.length) {
         return res.status(400).json({ error: 'name, trigger, channel, and offsets are required' });
       }
       const rule = await db.notificationRule.create({
-        data: { name, description, trigger, channel, templateId: templateId || null, offsets, isActive: isActive ?? true },
+        data: { 
+          tenantId,
+          name, 
+          description, 
+          trigger, 
+          channel, 
+          templateId: templateId || null, 
+          offsets, 
+          isActive: isActive ?? true 
+        },
       });
       res.status(201).json(rule);
     } catch (err: any) {
@@ -38,7 +56,17 @@ export class NotificationRuleController {
   async updateRule(req: Request, res: Response) {
     try {
       const { id } = req.params;
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
       const { name, description, trigger, channel, templateId, offsets, isActive } = req.body;
+      
+      const existing = await db.notificationRule.findFirst({
+        where: { id, tenantId }
+      });
+      if (!existing) return res.status(404).json({ error: 'Rule not found' });
+
       const rule = await db.notificationRule.update({
         where: { id },
         data: {
@@ -62,6 +90,15 @@ export class NotificationRuleController {
   async deleteRule(req: Request, res: Response) {
     try {
       const { id } = req.params;
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
+      const existing = await db.notificationRule.findFirst({
+        where: { id, tenantId }
+      });
+      if (!existing) return res.status(404).json({ error: 'Rule not found' });
+
       await db.notificationRule.delete({ where: { id } });
       res.json({ success: true });
     } catch (err: any) {
@@ -73,8 +110,15 @@ export class NotificationRuleController {
   async toggleRule(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const existing = await db.notificationRule.findUnique({ where: { id } });
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
+      const existing = await db.notificationRule.findFirst({
+        where: { id, tenantId }
+      });
       if (!existing) return res.status(404).json({ error: 'Rule not found' });
+
       const rule = await db.notificationRule.update({
         where: { id },
         data: { isActive: !existing.isActive, updatedAt: new Date() },
@@ -90,8 +134,12 @@ export class NotificationRuleController {
 
   async getQueue(req: Request, res: Response) {
     try {
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
       const { status, channel, limit = '100' } = req.query as any;
-      const where: any = {};
+      const where: any = { tenantId };
       if (status) where.status = status;
       if (channel) where.channel = channel;
 
@@ -109,12 +157,17 @@ export class NotificationRuleController {
 
   async scheduleOne(req: Request, res: Response) {
     try {
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
       const { trigger, channel, recipientId, contactInfo, subject, body, payload, scheduledAt, leadId } = req.body;
       if (!trigger || !channel || !scheduledAt) {
         return res.status(400).json({ error: 'trigger, channel, scheduledAt required' });
       }
       const item = await db.scheduledNotification.create({
         data: {
+          tenantId,
           trigger, channel,
           recipientId: recipientId || null,
           contactInfo: contactInfo || null,
@@ -136,6 +189,15 @@ export class NotificationRuleController {
   async cancelQueued(req: Request, res: Response) {
     try {
       const { id } = req.params;
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
+      const existing = await db.scheduledNotification.findFirst({
+        where: { id, tenantId }
+      });
+      if (!existing) return res.status(404).json({ error: 'Scheduled notification not found' });
+
       const item = await db.scheduledNotification.update({
         where: { id },
         data: { status: 'CANCELLED', updatedAt: new Date() },
@@ -150,6 +212,15 @@ export class NotificationRuleController {
   async retryQueued(req: Request, res: Response) {
     try {
       const { id } = req.params;
+      const userReq = req as any;
+      const tenantId = userReq.user?.tenantId;
+      if (!tenantId) return res.status(400).json({ error: 'Tenant ID is required' });
+
+      const existing = await db.scheduledNotification.findFirst({
+        where: { id, tenantId }
+      });
+      if (!existing) return res.status(404).json({ error: 'Scheduled notification not found' });
+
       const item = await db.scheduledNotification.update({
         where: { id },
         data: { status: 'PENDING', retryCount: 0, errorLog: null, updatedAt: new Date() },

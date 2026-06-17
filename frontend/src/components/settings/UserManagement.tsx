@@ -15,6 +15,7 @@ interface User {
   name: string;
   email: string;
   role: string;
+  roleName?: string;
   createdAt: string;
 }
 
@@ -106,6 +107,7 @@ export const UserManagement = () => {
       name: 'Invited User',
       email: i.email,
       role: roles.find(r => r.id === i.roleId)?.type || 'STANDARD',
+      roleName: roles.find(r => r.id === i.roleId)?.name || undefined,
       createdAt: i.createdAt,
       isPending: true
     }))
@@ -268,7 +270,7 @@ export const UserManagement = () => {
                     'bg-slate-50 text-slate-700 border-slate-100'
                   }`}>
                     <Shield size={10} />
-                    {u.role.replace('_', ' ')}
+                    {u.roleName || u.role.replace('_', ' ')}
                   </div>
                 </td>
                 <td className="bg-[#F9F7F4]/60 group-hover:bg-[#F9F7F4] py-3 transition-all">

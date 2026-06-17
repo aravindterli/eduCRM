@@ -19,6 +19,13 @@ export class FeeService {
     const finalAmount = Math.max(0, baseAmount - scholarshipAmount);
     if (finalAmount === 0 || installments <= 0) return [];
 
+    const admission = await prisma.admission.findUnique({
+      where: { id: admissionId },
+      select: { tenantId: true }
+    });
+    if (!admission) throw new Error('Admission not found');
+    const tenantId = admission.tenantId;
+
     const amountPerInstallment = finalAmount / installments;
     const generatedFees = [];
 
@@ -33,18 +40,29 @@ export class FeeService {
           amount: amountPerInstallment,
           dueDate,
           status: 'PENDING',
+          tenantId,
         }
       });
       generatedFees.push(fee);
     }
 
     const AuditService = (await import('./audit.service')).default;
-    await AuditService.log(`Generated fee plan: ${installments} installments, Total: $${finalAmount} (Scholarship: $${scholarshipAmount})`, undefined, { admissionId });
+    await AuditService.log(tenantId, `Generated fee plan: ${installments} installments, Total: $${finalAmount} (Scholarship: $${scholarshipAmount})`, undefined, { admissionId });
 
     return generatedFees;
   }
 
-  async recordPayment(data: any) {
+  async recordPayment(data: any, tenantId?: string) {
+    const feeRecord = await prisma.fee.findUnique({
+      where: { id: data.feeId },
+      select: { tenantId: true }
+    });
+    if (!feeRecord) throw new Error('Fee record not found');
+    if (tenantId && feeRecord.tenantId !== tenantId) {
+      throw new Error('Unauthorized access to this fee record');
+    }
+    const actualTenantId = feeRecord.tenantId;
+
     const payment = await prisma.payment.create({
       data: {
         feeId: data.feeId,
@@ -52,6 +70,7 @@ export class FeeService {
         method: data.method,
         transactionId: data.transactionId,
         status: 'SUCCESS',
+        tenantId: actualTenantId,
       },
     });
 
@@ -72,17 +91,25 @@ export class FeeService {
 
     // Activity Logging
     const AuditService = (await import('./audit.service')).default;
-    await AuditService.log(`Verified payment of $${payment.amount}`, undefined, { feeId: payment.feeId, transactionId: payment.transactionId });
+    await AuditService.log(actualTenantId, `Verified payment of $${payment.amount}`, undefined, { feeId: payment.feeId, transactionId: payment.transactionId });
 
     // L12 + F4: Payment received — notify student + finance
     try {
-      const feeWithLead = await prisma.fee.findUnique({
+      const feeWithLead: any = await (prisma.fee as any).findUnique({
         where: { id: data.feeId },
-        include: { admission: { include: { application: { include: { lead: true } } } } }
+        include: {
+          admission: {
+            include: {
+              catalog: true,
+              application: { include: { lead: true } }
+            }
+          }
+        }
       });
       const lead = feeWithLead?.admission?.application?.lead;
       if (lead) {
         NotificationDispatcher.enqueueFromTrigger({
+          tenantId: lead.tenantId,
           trigger: 'FEE_PAYMENT_RECEIVED',
           eventTime: new Date(),
           leadId: lead.id,
@@ -90,7 +117,7 @@ export class FeeService {
           payload: { 
             name: lead.name, 
             amount: data.amount, 
-            purpose: feeWithLead?.admission?.program?.name || 'Tuition',
+            purpose: feeWithLead?.admission?.catalog?.name || 'Tuition',
             transactionId: data.transactionId,
             paymentDate: new Date().toLocaleDateString('en-IN')
           },
@@ -103,15 +130,18 @@ export class FeeService {
     return payment;
   }
 
-  async getRevenueStats() {
+  async getRevenueStats(tenantId?: string) {
+    const where: any = { status: 'SUCCESS' };
+    if (tenantId) where.tenantId = tenantId;
+
     const totalRevenue = await prisma.payment.aggregate({
-      where: { status: 'SUCCESS' },
+      where,
       _sum: { amount: true },
     });
 
     const revenueByMethod = await prisma.payment.groupBy({
       by: ['method'],
-      where: { status: 'SUCCESS' },
+      where,
       _sum: { amount: true },
     });
 
@@ -121,15 +151,17 @@ export class FeeService {
     };
   }
 
-  async getAllFees() {
-    return await prisma.fee.findMany({
+  async getAllFees(tenantId?: string) {
+    const where = tenantId ? { tenantId } : {};
+    return await (prisma.fee as any).findMany({
+      where,
       include: {
         admission: {
           include: {
             application: {
               include: {
                 lead: true,
-                program: true,
+                catalog: true,
               }
             }
           }
@@ -147,13 +179,16 @@ export class FeeService {
     });
   }
 
-  async generatePaymentLink(feeId: string, tenantId?: string) {
+  async generatePaymentLink(feeId: string, customAmount?: number, tenantId?: string) {
     const fee = await prisma.fee.findUnique({
       where: { id: feeId },
       include: { admission: { include: { application: { include: { lead: true } } } } }
     });
 
     if (!fee) throw new Error('Fee record not found');
+    if (tenantId && fee.tenantId !== tenantId) {
+      throw new Error('Unauthorized: You do not have permission to access this fee record');
+    }
 
     const resolvedTenantId = tenantId || fee.tenantId;
 
@@ -162,13 +197,23 @@ export class FeeService {
 
     if (amountDue <= 0) throw new Error('Fee is already fully paid');
 
+    const amountToPay = customAmount !== undefined ? customAmount : amountDue;
+    if (customAmount !== undefined) {
+      if (customAmount <= 0) throw new Error('Payment amount must be greater than zero');
+      if (customAmount > amountDue) throw new Error(`Requested amount ₹${customAmount} exceeds remaining due amount ₹${amountDue}`);
+    }
+
     const razorpay = await this.getRazorpayClient(resolvedTenantId);
 
     if (razorpay) {
       try {
         const referenceId = `F_${fee.id}`;
+        const amount = Math.round(amountToPay * 100);
+        if (amount < 100) {
+          throw new Error('Razorpay requires a minimum amount of 1.00 INR (100 paise). This fee is currently too low or already mostly paid.');
+        }
         
-        // Check if a link already exists for this fee
+        // Check if a link already exists for this fee with the same amount
         try {
           const existingLinks = await razorpay.paymentLink.all({
             // Note: SDK might not support filtering by reference_id directly in .all() depending on version,
@@ -176,9 +221,9 @@ export class FeeService {
           });
           
           // Manual filtering as a fallback if the SDK filter doesn't work
-          const existing = (existingLinks as any).items?.find((l: any) => l.reference_id === referenceId && l.status === 'created');
+          const existing = (existingLinks as any).items?.find((l: any) => l.reference_id === referenceId && l.status === 'created' && l.amount === amount);
           if (existing) {
-            console.log(`[Finance][Razorpay] Found existing active link for Fee ${fee.id}`);
+            console.log(`[Finance][Razorpay] Found existing active link for Fee ${fee.id} with amount ${amountToPay}`);
             return { success: true, link: existing.short_url, paymentLinkId: existing.id, isNew: false };
           }
         } catch (linkError) {
@@ -188,11 +233,6 @@ export class FeeService {
         const lead = fee.admission?.application?.lead;
         const email = lead?.email || undefined;
         const phone = lead?.phone || undefined;
-
-        const amount = Math.round(amountDue * 100);
-        if (amount < 100) {
-          throw new Error('Razorpay requires a minimum amount of 1.00 INR (100 paise). This fee is currently too low or already mostly paid.');
-        }
 
         const payload = {
           amount,
@@ -228,6 +268,9 @@ export class FeeService {
   async syncPaymentStatus(feeId: string, tenantId?: string) {
     const fee = await prisma.fee.findUnique({ where: { id: feeId } });
     if (!fee) throw new Error('Fee record not found');
+    if (tenantId && fee.tenantId !== tenantId) {
+      throw new Error('Unauthorized: You do not have permission to access this fee record');
+    }
     if (fee.status === 'COMPLETED') return { status: 'COMPLETED', updated: false };
 
     const resolvedTenantId = tenantId || fee.tenantId;
@@ -258,8 +301,9 @@ export class FeeService {
   async getExistingLink(feeId: string, tenantId?: string) {
     try {
       const fee = await prisma.fee.findUnique({ where: { id: feeId } });
-      const resolvedTenantId = tenantId || fee?.tenantId;
-      if (!resolvedTenantId) return null;
+      if (!fee) return null;
+      if (tenantId && fee.tenantId !== tenantId) return null;
+      const resolvedTenantId = tenantId || fee.tenantId;
 
       const razorpay = await this.getRazorpayClient(resolvedTenantId);
       const referenceId = `F_${feeId}`;
@@ -273,6 +317,50 @@ export class FeeService {
       console.error('[Finance] Error fetching existing link:', error);
     }
     return null;
+  }
+
+  async updateFeeAmount(feeId: string, newAmount: number, tenantId?: string) {
+    const fee = await prisma.fee.findUnique({
+      where: { id: feeId },
+      include: { payments: true }
+    });
+    if (!fee) throw new Error('Fee record not found');
+    if (tenantId && fee.tenantId !== tenantId) {
+      throw new Error('Unauthorized: You do not have permission to access this fee record');
+    }
+    if (newAmount < 0) throw new Error('Amount cannot be negative');
+
+    const totalPaid = fee.payments
+      .filter((p: any) => p.status === 'SUCCESS')
+      .reduce((sum: number, p: any) => sum + p.amount, 0);
+
+    const newStatus = totalPaid >= newAmount ? 'COMPLETED' : (totalPaid > 0 ? 'PARTIAL' : 'PENDING');
+
+    const updatedFee = await prisma.fee.update({
+      where: { id: feeId },
+      data: {
+        amount: newAmount,
+        status: newStatus
+      },
+      include: {
+        admission: {
+          include: {
+            application: {
+              include: {
+                lead: true,
+                catalog: true,
+              }
+            }
+          }
+        },
+        payments: true
+      }
+    });
+
+    const AuditService = (await import('./audit.service')).default;
+    await AuditService.log(fee.tenantId, `Updated fee amount for Fee ID ${feeId} to ₹${newAmount} (was ₹${fee.amount})`, undefined, { feeId });
+
+    return updatedFee;
   }
 }
 

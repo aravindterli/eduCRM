@@ -9,7 +9,7 @@ import {
   deleteDocument,
   getStorageStats
 } from '../controllers/document.controller';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, authorize, checkPermission } from '../middleware/auth';
 import express from 'express';
 import path from 'path';
 
@@ -24,21 +24,21 @@ router.post('/public/upload', upload.single('file'), uploadDocumentPublic);
 router.use(authenticate);
 
 // Allow assignedTos and telecallers to upload
-router.post('/upload', authorize(['ADMIN', 'COUNSELOR', 'TELECALLER']), upload.single('file'), uploadDocument);
+router.post('/upload', authorize(['ADMIN', 'COUNSELOR', 'TELECALLER']), checkPermission('documents', 'write'), upload.single('file'), uploadDocument);
 
 // Get documents for a specific application
-router.get('/application/:applicationId', authorize(['ADMIN', 'COUNSELOR', 'TELECALLER']), getApplicationDocuments);
+router.get('/application/:applicationId', authorize(['ADMIN', 'COUNSELOR', 'TELECALLER']), checkPermission('documents', 'read'), getApplicationDocuments);
 
 // Only Admins and counselors can verify/update documents
-router.patch('/:id/verify', authorize(['ADMIN', 'COUNSELOR']), verifyDocument);
+router.patch('/:id/verify', authorize(['ADMIN', 'COUNSELOR']), checkPermission('documents', 'edit'), verifyDocument);
 
 // Central Listing (search, filters, etc.)
-router.get('/all', authorize(['ADMIN', 'COUNSELOR']), getAllDocuments);
+router.get('/all', authorize(['ADMIN', 'COUNSELOR']), checkPermission('documents', 'read'), getAllDocuments);
 
 // Storage analytics and limits
-router.get('/storage-stats', authorize(['ADMIN', 'COUNSELOR']), getStorageStats);
+router.get('/storage-stats', authorize(['ADMIN', 'COUNSELOR']), checkPermission('documents', 'read'), getStorageStats);
 
 // Permanent document physical and DB deletion
-router.delete('/:id', authorize(['ADMIN', 'COUNSELOR']), deleteDocument);
+router.delete('/:id', authorize(['ADMIN', 'COUNSELOR']), checkPermission('documents', 'delete'), deleteDocument);
 
 export default router;

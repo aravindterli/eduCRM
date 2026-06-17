@@ -268,37 +268,6 @@ export const LeadForm = ({ isOpen, onClose, initialData }: LeadFormProps) => {
               <div className="space-y-4 pt-4 border-t border-white/5">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <label className="text-xs font-semibold text-slate-400 uppercase ml-1">{config?.backgroundLabel}</label>
-                    <div className="relative">
-                      <Layout className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
-                      <input
-                        type="text"
-                        name="eduBackground"
-                        value={formData.eduBackground}
-                        onChange={handleChange}
-                        placeholder={`Enter ${config?.backgroundLabel?.toLowerCase() || 'details'}`}
-                        className="w-full bg-white/5 border border-white/5 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-foreground"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs font-semibold text-slate-400 uppercase ml-1">{config?.interestLabel}</label>
-                    <div className="relative">
-                      <Tag className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
-                      <input
-                        type="text"
-                        name="interestedProgram"
-                        value={formData.interestedProgram}
-                        onChange={handleChange}
-                        placeholder={`Enter ${config?.interestLabel?.toLowerCase() || 'details'}`}
-                        className="w-full bg-white/5 border border-white/5 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-foreground"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/5">
-                  <div className="space-y-2">
                     <label className="text-xs font-semibold text-slate-400 uppercase ml-1">Lead Source</label>
                     <div className="relative">
                       <Send className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
@@ -325,11 +294,11 @@ export const LeadForm = ({ isOpen, onClose, initialData }: LeadFormProps) => {
                         name="tag"
                         value={formData.tag}
                         onChange={handleChange}
-                        className="appearance-none w-full bg-white/5 border border-white/5 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-slate-400"
+                        className="appearance-none w-full bg-white/5 border border-border rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-primary/30 transition-all text-foreground"
                       >
-                        <option value="COLD" className="bg-slate-900">Cold - Initial</option>
-                        <option value="WARM" className="bg-slate-900">Warm - In Discussion</option>
-                        <option value="HOT" className="bg-slate-900">Hot - Ready to Convert</option>
+                        <option value="COLD" className="bg-background text-foreground">Cold - Initial</option>
+                        <option value="WARM" className="bg-background text-foreground">Warm - In Discussion</option>
+                        <option value="HOT" className="bg-background text-foreground">Hot - Ready to Convert</option>
                       </select>
                     </div>
                   </div>
@@ -343,11 +312,11 @@ export const LeadForm = ({ isOpen, onClose, initialData }: LeadFormProps) => {
                       name="campaignId"
                       value={formData.campaignId}
                       onChange={handleChange}
-                      className="appearance-none w-full bg-white/5 border border-white/5 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-slate-400"
+                      className="appearance-none w-full bg-white/5 border border-border rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-primary/30 transition-all text-foreground"
                     >
-                      <option value="" className="bg-slate-900">None / No Campaign</option>
+                      <option value="" className="bg-background text-foreground">None / No Campaign</option>
                       {campaigns.map(c => (
-                        <option key={c.id} value={c.id} className="bg-slate-900">{c.name}</option>
+                        <option key={c.id} value={c.id} className="bg-background text-foreground">{c.name}</option>
                       ))}
                     </select>
                   </div>
@@ -366,10 +335,10 @@ export const LeadForm = ({ isOpen, onClose, initialData }: LeadFormProps) => {
                               name={field.name}
                               value={(formData as any)[field.name] || ''}
                               onChange={handleChange}
-                              className="appearance-none w-full bg-white/5 border border-white/5 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-white"
+                              className="appearance-none w-full bg-white/5 border border-border rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-primary/30 transition-all text-foreground"
                             >
-                              <option value="" className="bg-slate-900">Select Option</option>
-                              {field.options?.map((opt: string) => <option key={opt} className="bg-slate-900">{opt}</option>)}
+                              <option value="" className="bg-background text-foreground">Select Option</option>
+                              {field.options?.map((opt: string) => <option key={opt} className="bg-background text-foreground">{opt}</option>)}
                             </select>
                           ) : (
                             <input
@@ -379,7 +348,7 @@ export const LeadForm = ({ isOpen, onClose, initialData }: LeadFormProps) => {
                               onChange={handleChange}
                               required={field.required}
                               placeholder={`Enter ${field.label.toLowerCase()}`}
-                              className="w-full bg-white/5 border border-white/10 rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-blue-500/30 transition-all text-white"
+                              className="w-full bg-white/5 border border-border rounded-xl py-2.5 pl-11 pr-4 text-sm outline-none focus:border-primary/30 transition-all text-foreground"
                             />
                           )}
                         </div>

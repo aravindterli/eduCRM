@@ -4,7 +4,7 @@ import React from 'react';
 import { Device } from '@twilio/voice-sdk';
 import { X, Phone, Mail, Calendar, MessageSquare, History, Tag, ArrowRight, Megaphone, CheckCircle2, UploadCloud, FileText, FileType, Check, Download, RotateCcw, MessageCircle, PhoneCall, Smartphone, Activity, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useMarketingStore } from '@/store/useMarketingStore';
-import { useLeadStore } from '@/store/useLeadStore';
+import { useLeadStore, defaultColumns } from '@/store/useLeadStore';
 import { useNotificationStore } from '@/store/useNotificationStore';
 import { useAuthStore } from '@/store/auth.store';
 
@@ -29,11 +29,12 @@ interface LeadDetailsProps {
   isOpen: boolean;
   onClose: () => void;
   staff?: any[];
+  onConnectorError?: (connector: string, message: string) => void;
 }
 
-export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) => {
+export const LeadDetails = ({ lead, isOpen, onClose, staff, onConnectorError }: LeadDetailsProps) => {
   const { webinars, fetchWebinars, registerLeadForWebinar } = useMarketingStore();
-  const { updateStage, fetchLeads, loading } = useLeadStore();
+  const { updateStage, fetchLeads, loading, nurturingColumns, fetchStagesAndColumns } = useLeadStore();
   const { templates, fetchTemplates } = useTemplateStore();
   const { user } = useAuthStore();
 
@@ -184,9 +185,16 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
 
         device.register();
         setTwilioDevice(device);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 422 && data.code === 'CONNECTOR_NOT_CONFIGURED') {
+          onConnectorError?.(data.connector, data.message);
+        }
+        setCallStatus('Error');
       }
     } catch (error) {
       console.error('Failed to setup Twilio device:', error);
+      setCallStatus('Error');
     }
   };
 
@@ -253,6 +261,13 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
       if (res.ok) {
         setNewMessage('');
         fetchMessages(); // Refresh messages
+      } else {
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 422 && data.code === 'CONNECTOR_NOT_CONFIGURED') {
+          onConnectorError?.(data.connector, data.message);
+        } else {
+          console.error('Failed to send message:', data.message || 'Unknown error');
+        }
       }
     } catch (error) {
       console.error('Failed to send message:', error);
@@ -373,8 +388,9 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
     if (isOpen) {
       fetchWebinars();
       fetchTemplates();
+      fetchStagesAndColumns();
     }
-  }, [isOpen, fetchWebinars, fetchTemplates]);
+  }, [isOpen, fetchWebinars, fetchTemplates, fetchStagesAndColumns]);
 
   // follow-up scheduling is now handled by FollowUpPanel
 
@@ -463,8 +479,12 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
         fetchLeads(); // Refresh leads to show new comm log in timeline
         setTimeout(() => setSuccessMsg(''), 2000);
       } else {
-        const errorData = await res.json();
-        console.error('Failed to send template:', errorData.message);
+        const errorData = await res.json().catch(() => ({}));
+        if (res.status === 422 && errorData.code === 'CONNECTOR_NOT_CONFIGURED') {
+          onConnectorError?.(errorData.connector, errorData.message);
+        } else {
+          console.error('Failed to send template:', errorData.message || 'Unknown error');
+        }
       }
     } catch (error) {
       console.error('Failed to dispatch template:', error);
@@ -541,9 +561,9 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
         link.href = `${process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '')}${url}`;
         link.target = '_blank';
         const downloadName = sector === 'EDUCATION' ? 'Admission_Letter' :
-                            sector === 'REAL_ESTATE' ? 'Booking_Receipt' :
-                            sector === 'HEALTHCARE' ? 'Consultation_Slip' :
-                            'Receipt';
+          sector === 'REAL_ESTATE' ? 'Booking_Receipt' :
+            sector === 'HEALTHCARE' ? 'Consultation_Slip' :
+              'Receipt';
         link.download = `${downloadName}_${lead.name.replace(/\s+/g, '_')}.pdf`;
         document.body.appendChild(link);
         link.click();
@@ -634,10 +654,8 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
 
   if (!isOpen || !lead) return null;
 
-  const stages = [
-    'NEW', 'CONTACTED', 'RESPONDED', 'QUALIFIED', 'MEETING SCHEDULED',
-    'PROPOSAL SENT', 'NEGOTIATION', 'CONVERTED', 'ON HOLD', 'LOST', 'RE-ENGAGEMENT'
-  ];
+  const activeColumns = (nurturingColumns && nurturingColumns.length > 0) ? nurturingColumns : defaultColumns;
+  const stages = activeColumns.map(c => c.stage);
 
   return (
     <>
@@ -658,10 +676,10 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
                     className="text-[10px] uppercase font-bold tracking-widest text-[#F5F1EB] bg-[#1A1A1A] hover:bg-black/90 px-3 py-1.5 rounded-[8px] border-none outline-none cursor-pointer transition-all disabled:opacity-50 shadow-sm"
                   >
                     <option value={lead.stage} className="bg-white text-[#1A1A1A]">
-                      {updatingStage ? 'Updating...' : lead.stage.replace('_', ' ')}
+                      {updatingStage ? 'Updating...' : (activeColumns.find(c => c.stage === lead.stage)?.label || lead.stage.replace('_', ' '))}
                     </option>
-                    {stages.filter(s => s !== lead.stage).map(s => (
-                      <option key={s} value={s} className="bg-white text-[#1A1A1A]">{s.replace('_', ' ')}</option>
+                    {activeColumns.filter(c => c.stage !== lead.stage).map(c => (
+                      <option key={c.stage} value={c.stage} className="bg-white text-[#1A1A1A]">{c.label}</option>
                     ))}
                   </select>
                   <select
@@ -797,9 +815,22 @@ export const LeadDetails = ({ lead, isOpen, onClose, staff }: LeadDetailsProps) 
                 </h3>
                 <div className="grid grid-cols-2 gap-4">
                   {Object.entries(lead.additionalData).map(([key, value]: [string, any]) => (
-                    <div key={key} className="space-y-1">
+                    <div key={key} className={typeof value === 'object' && value !== null ? "col-span-2 space-y-1" : "space-y-1"}>
                       <p className="text-[10px] font-bold text-slate-500 uppercase">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
-                      <p className="text-sm text-slate-800 font-semibold">{value}</p>
+                      <div className="text-sm text-slate-800 font-semibold">
+                        {typeof value === 'object' && value !== null ? (
+                          <div className="mt-1.5 space-y-2 p-3 bg-white rounded-[8px] border border-black/5">
+                            {Object.entries(value).map(([subKey, subVal]: [string, any]) => (
+                              <div key={subKey} className="flex justify-between items-center gap-4 border-b border-black/5 pb-1.5 last:border-b-0 last:pb-0">
+                                <span className="text-[10px] text-slate-500 font-bold uppercase">{subKey.replace(/([A-Z])/g, ' $1').trim()}</span>
+                                <span className="text-xs text-slate-700 font-medium truncate max-w-[200px]" title={String(subVal)}>{String(subVal)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          String(value)
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

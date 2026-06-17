@@ -14,6 +14,8 @@ export const scheduleFollowUp = async (req: any, res: Response) => {
     const followUp = await CounselingService.scheduleFollowUp({
       ...req.body,
       assignedId,
+      tenantId: req.user?.tenantId,
+      requestingUser: req.user,
     });
     res.status(201).json(followUp);
   } catch (error: any) {
@@ -33,6 +35,7 @@ export const logCounseling = async (req: any, res: Response) => {
       ...req.body,
       assignedId,
       tenantId: req.user?.tenantId,
+      requestingUser: req.user,
     });
     res.status(201).json(log);
   } catch (error: any) {
@@ -52,7 +55,7 @@ export const getMySchedule = async (req: any, res: Response) => {
       return res.status(401).json({ message: 'No assignedTo found' });
     }
 
-    const schedule = await CounselingService.getassignedToSchedule(assignedId);
+    const schedule = await CounselingService.getassignedToSchedule(assignedId, req.user?.tenantId);
     res.json(schedule);
   } catch (error: any) {
     res.status(500).json({ message: error.message });

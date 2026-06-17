@@ -2,12 +2,20 @@ import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma';
 
 export class LeadRepository {
-  async create(tenantId: string, data: Prisma.LeadCreateInput) {
+  async create(tenantId: string, data: any) {
+    const { campaignId, interestedCatalogId, assignedId, marketingCampaignId, tenantId: _, ...rest } = data;
+    const createData: Prisma.LeadCreateInput = {
+      ...rest,
+      tenant: { connect: { id: tenantId } }
+    };
+
+    if (campaignId) createData.campaign = { connect: { id: campaignId } };
+    if (interestedCatalogId) createData.catalog = { connect: { id: interestedCatalogId } };
+    if (assignedId) createData.assignedTo = { connect: { id: assignedId } };
+    if (marketingCampaignId) createData.marketingCampaign = { connect: { id: marketingCampaignId } };
+
     return await prisma.lead.create({
-      data: {
-        ...data,
-        tenant: { connect: { id: tenantId } }
-      }
+      data: createData
     });
   }
 
@@ -24,7 +32,7 @@ export class LeadRepository {
         tenantId
       },
       include: {
-        program: true,
+        catalog: true,
         campaign: true,
         assignedTo: true,
         application: {
@@ -47,7 +55,7 @@ export class LeadRepository {
     return await prisma.lead.findFirst({
       where: { id, tenantId },
       include: {
-        program: true,
+        catalog: true,
         campaign: true,
         assignedTo: true,
         followUps: true,
@@ -66,10 +74,27 @@ export class LeadRepository {
     });
   }
 
-  async update(tenantId: string, id: string, data: Prisma.LeadUpdateInput) {
+  async update(tenantId: string, id: string, data: any) {
+    const { campaignId, interestedCatalogId, assignedId, marketingCampaignId, tenantId: _, ...rest } = data;
+    const updateData: Prisma.LeadUpdateInput = {
+      ...rest
+    };
+
+    if (campaignId === null) updateData.campaign = { disconnect: true };
+    else if (campaignId) updateData.campaign = { connect: { id: campaignId } };
+
+    if (interestedCatalogId === null) updateData.catalog = { disconnect: true };
+    else if (interestedCatalogId) updateData.catalog = { connect: { id: interestedCatalogId } };
+
+    if (assignedId === null) updateData.assignedTo = { disconnect: true };
+    else if (assignedId) updateData.assignedTo = { connect: { id: assignedId } };
+
+    if (marketingCampaignId === null) updateData.marketingCampaign = { disconnect: true };
+    else if (marketingCampaignId) updateData.marketingCampaign = { connect: { id: marketingCampaignId } };
+
     return await prisma.lead.update({
       where: { id, tenantId },
-      data,
+      data: updateData,
     });
   }
 

@@ -9,15 +9,17 @@ async function main() {
   // 1. Seed Roles
   console.log('Seeding Roles...');
   const roleTypes = Object.values(RoleType);
-  for (const type of roleTypes) {
-    await prisma.role.upsert({
-      where: { type },
-      update: {},
-      create: {
-        type,
-        permissions: {}, // Default permissions
-      },
-    });
+  for (const roleType of roleTypes) {
+    const existing = await prisma.role.findFirst({ where: { type: roleType } });
+    if (!existing) {
+      await prisma.role.create({
+        data: {
+          name: roleType,
+          type: roleType,
+          permissions: {}, // Default permissions
+        },
+      });
+    }
   }
   console.log('✅ Roles seeded.');
 
@@ -37,7 +39,7 @@ async function main() {
   // 3. Create Superadmin User
   console.log('Creating Superadmin User...');
   const hashedPassword = await bcrypt.hash('admin123', 10);
-  const superadminRole = await prisma.role.findUnique({ where: { type: RoleType.SUPERADMIN } });
+  const superadminRole = await prisma.role.findFirst({ where: { type: RoleType.SUPERADMIN } });
   
   if (superadminRole) {
     await prisma.user.upsert({
@@ -69,7 +71,7 @@ async function main() {
 
   // 5. Create Admin for Demo Tenant
   console.log('Creating Admin for Demo Tenant...');
-  const adminRole = await prisma.role.findUnique({ where: { type: RoleType.ADMIN } });
+  const adminRole = await prisma.role.findFirst({ where: { type: RoleType.ADMIN } });
   
   if (adminRole) {
     await prisma.user.upsert({

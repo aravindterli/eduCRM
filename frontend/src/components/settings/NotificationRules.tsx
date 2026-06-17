@@ -2,11 +2,14 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Plus, Trash2, ToggleLeft, ToggleRight, RefreshCw, Clock, Mail, MessageSquare, Phone, Smartphone, CheckCircle2, XCircle, Loader2, Edit2, X } from 'lucide-react';
 import { useNotificationRuleStore, NotificationRule } from '@/store/useNotificationRuleStore';
+import { useLeadStore } from '@/store/useLeadStore';
+import { useTemplateStore } from '@/store/useTemplateStore';
 
 const triggers = [
   { value: 'LEAD_CREATED', label: 'Lead Created', group: 'Leads' },
   { value: 'LEAD_ASSIGNED', label: 'Lead Assigned', group: 'Leads' },
-  { value: 'LEAD_STAGE_CHANGED', label: 'Lead Stage Changed', group: 'Leads' },
+  { value: 'LEAD_STAGE_CHANGED', label: 'Lead Stage Changed (Notify Lead)', group: 'Leads' },
+  { value: 'LEAD_STAGE_CHANGED_INTERNAL', label: 'Lead Stage Changed (Notify Staff)', group: 'Leads' },
   { value: 'LEAD_LOST', label: 'Lead Marked as Lost', group: 'Leads' },
   { value: 'FOLLOW_UP_CREATED', label: 'Follow-up / Call Scheduled', group: 'Follow-ups' },
   { value: 'FOLLOW_UP_OVERDUE', label: 'Follow-up Overdue', group: 'Follow-ups' },
@@ -72,7 +75,7 @@ function ChannelTag({ ch }: { ch: string }) {
   );
 }
 
-const emptyForm = () => ({ name: '', description: '', trigger: '', channel: '', offsets: [0] as number[], isActive: true });
+const emptyForm = () => ({ name: '', description: '', trigger: '', channel: '', templateId: '', offsets: [0] as number[], isActive: true });
 
 import { createPortal } from 'react-dom';
 import { useThemeStore } from '@/store/useThemeStore';
@@ -83,7 +86,23 @@ function RuleModal({ init, onSave, onClose, saving }: {
   onClose: () => void;
   saving: boolean;
 }) {
-  const [f, setF] = useState(init);
+  const { nurturingColumns } = useLeadStore();
+  const { templates } = useTemplateStore();
+
+  const parseTrigger = (triggerStr: string) => {
+    if (triggerStr.startsWith('LEAD_STAGE_CHANGED_') && triggerStr.endsWith('_INTERNAL')) {
+      const stage = triggerStr.replace('LEAD_STAGE_CHANGED_', '').replace('_INTERNAL', '');
+      return { trigger: 'LEAD_STAGE_CHANGED_INTERNAL', stage };
+    } else if (triggerStr.startsWith('LEAD_STAGE_CHANGED_')) {
+      const stage = triggerStr.replace('LEAD_STAGE_CHANGED_', '');
+      return { trigger: 'LEAD_STAGE_CHANGED', stage };
+    }
+    return { trigger: triggerStr, stage: '' };
+  };
+
+  const parsed = parseTrigger(init.trigger);
+  const [f, setF] = useState({ ...init, trigger: parsed.trigger });
+  const [selectedStage, setSelectedStage] = useState(parsed.stage);
   const [mounted, setMounted] = useState(false);
   const { theme, accent } = useThemeStore();
 
@@ -97,7 +116,19 @@ function RuleModal({ init, onSave, onClose, saving }: {
 
   const toggle = (v: number) => setF(p => ({ ...p, offsets: p.offsets.includes(v) ? p.offsets.filter(o => o !== v) : [...p.offsets, v] }));
   const groups = triggers.reduce((a, t) => { (a[t.group] = a[t.group] || []).push(t); return a; }, {} as Record<string, typeof triggers>);
-  const valid = f.name && f.trigger && f.channel && f.offsets.length > 0;
+  
+  const isStageTrigger = f.trigger === 'LEAD_STAGE_CHANGED' || f.trigger === 'LEAD_STAGE_CHANGED_INTERNAL';
+  const valid = f.name && f.trigger && f.channel && f.templateId && f.offsets.length > 0 && (!isStageTrigger || selectedStage);
+
+  const handleSaveClick = () => {
+    let finalTrigger = f.trigger;
+    if (f.trigger === 'LEAD_STAGE_CHANGED' && selectedStage) {
+      finalTrigger = `LEAD_STAGE_CHANGED_${selectedStage}`;
+    } else if (f.trigger === 'LEAD_STAGE_CHANGED_INTERNAL' && selectedStage) {
+      finalTrigger = `LEAD_STAGE_CHANGED_${selectedStage}_INTERNAL`;
+    }
+    onSave({ ...f, trigger: finalTrigger });
+  };
 
   return createPortal(
     <div className={`fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm theme-${theme} accent-${accent} animate-in fade-in duration-200`}>
@@ -133,7 +164,13 @@ function RuleModal({ init, onSave, onClose, saving }: {
           <div className="space-y-1.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#888]">Trigger Event *</p>
             <div className="relative">
-              <select value={f.trigger} onChange={e => setF(p => ({ ...p, trigger: e.target.value }))}
+              <select value={f.trigger} onChange={e => {
+                const newTrigger = e.target.value;
+                setF(p => ({ ...p, trigger: newTrigger }));
+                if (newTrigger !== 'LEAD_STAGE_CHANGED' && newTrigger !== 'LEAD_STAGE_CHANGED_INTERNAL') {
+                  setSelectedStage('');
+                }
+              }}
                 className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-3 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all appearance-none cursor-pointer">
                 <option value="">-- Select Trigger Event --</option>
                 {Object.entries(groups).map(([g, items]) => (
@@ -148,6 +185,25 @@ function RuleModal({ init, onSave, onClose, saving }: {
             </div>
           </div>
 
+          {/* Target Stage Select (Only for stage changes) */}
+          {(f.trigger === 'LEAD_STAGE_CHANGED' || f.trigger === 'LEAD_STAGE_CHANGED_INTERNAL') && (
+            <div className="space-y-1.5 animate-in fade-in duration-200">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#888]">Target Stage *</p>
+              <div className="relative">
+                <select value={selectedStage} onChange={e => setSelectedStage(e.target.value)}
+                  className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-3 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all appearance-none cursor-pointer">
+                  <option value="">-- Select Target Stage --</option>
+                  {(nurturingColumns || []).map(c => (
+                    <option key={c.stage} value={c.stage} className="text-[#1A1A1A] bg-white">{c.label}</option>
+                  ))}
+                </select>
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[#888] text-[10px]">
+                  ▼
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Channel */}
           <div className="space-y-1.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#888]">Channel *</p>
@@ -156,7 +212,7 @@ function RuleModal({ init, onSave, onClose, saving }: {
                 const Icon = ch.icon;
                 const active = f.channel === ch.value;
                 return (
-                  <button key={ch.value} type="button" onClick={() => setF(p => ({ ...p, channel: ch.value }))}
+                  <button key={ch.value} type="button" onClick={() => setF(p => ({ ...p, channel: ch.value, templateId: '' }))}
                     className={`flex flex-col items-center justify-center gap-1.5 py-3 rounded-[8px] border text-[10px] font-bold tracking-tight transition-all ${
                       active ? ch.color + ' border-current scale-105 shadow-sm' : 'bg-[#F9F7F4] border-black/8 text-[#777] hover:bg-black/5 hover:border-black/20'
                     }`}>
@@ -166,6 +222,32 @@ function RuleModal({ init, onSave, onClose, saving }: {
               })}
             </div>
           </div>
+
+          {/* Template Selection */}
+          {f.channel && (
+            <div className="space-y-1.5 animate-in fade-in duration-200">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#888]">Message Template *</p>
+              <div className="relative">
+                <select value={f.templateId} onChange={e => setF(p => ({ ...p, templateId: e.target.value }))}
+                  className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-3 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all appearance-none cursor-pointer">
+                  <option value="">-- Select Message Template --</option>
+                  {templates
+                    .filter(t => t.channel === f.channel && t.status === 'APPROVED')
+                    .map(t => (
+                      <option key={t.id} value={t.id} className="text-[#1A1A1A] bg-white">{t.name}</option>
+                    ))}
+                </select>
+                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-[#888] text-[10px]">
+                  ▼
+                </div>
+              </div>
+              {templates.filter(t => t.channel === f.channel && t.status === 'APPROVED').length === 0 && (
+                <p className="text-[11px] text-red-500 font-semibold mt-1">
+                  No approved templates found for this channel. Please create/approve a template in Settings first.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Timings */}
           <div className="space-y-2.5">
@@ -210,7 +292,7 @@ function RuleModal({ init, onSave, onClose, saving }: {
           <button onClick={onClose} className="px-5 py-2 rounded-[8px] text-[13px] font-semibold text-[#777] hover:bg-black/5 transition-all">
             Cancel
           </button>
-          <button onClick={() => onSave(f)} disabled={saving || !valid}
+          <button onClick={handleSaveClick} disabled={saving || !valid}
             className="bg-[#1A1A1A] text-white hover:bg-[#333] disabled:opacity-40 px-6 py-2 rounded-[8px] text-[13px] font-bold transition-all flex items-center gap-2 shadow-sm">
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
             <span>Save Configuration</span>
@@ -224,14 +306,43 @@ function RuleModal({ init, onSave, onClose, saving }: {
 
 export function NotificationRules() {
   const { rules, queue, loading, queueLoading, fetchRules, createRule, updateRule, deleteRule, toggleRule, fetchQueue, cancelQueued, retryQueued } = useNotificationRuleStore();
+  const { nurturingColumns, fetchStagesAndColumns } = useLeadStore();
+  const { templates, fetchTemplates } = useTemplateStore();
   const [tab, setTab] = useState<'rules' | 'queue'>('rules');
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<NotificationRule | null>(null);
   const [saving, setSaving] = useState(false);
   const [qFilter, setQFilter] = useState('');
 
-  useEffect(() => { fetchRules(); }, []);
+  useEffect(() => {
+    fetchRules();
+    fetchStagesAndColumns();
+    fetchTemplates();
+  }, []);
+  
   useEffect(() => { if (tab === 'queue') fetchQueue({ status: qFilter || undefined, limit: 100 }); }, [tab, qFilter]);
+
+  const getBaseTrigger = (triggerStr: string) => {
+    if (triggerStr.startsWith('LEAD_STAGE_CHANGED_') && triggerStr.endsWith('_INTERNAL')) {
+      return 'LEAD_STAGE_CHANGED_INTERNAL';
+    } else if (triggerStr.startsWith('LEAD_STAGE_CHANGED_')) {
+      return 'LEAD_STAGE_CHANGED';
+    }
+    return triggerStr;
+  };
+
+  const getTriggerLabel = (triggerStr: string) => {
+    if (triggerStr.startsWith('LEAD_STAGE_CHANGED_') && triggerStr.endsWith('_INTERNAL')) {
+      const stage = triggerStr.replace('LEAD_STAGE_CHANGED_', '').replace('_INTERNAL', '');
+      const stageLabel = nurturingColumns.find(c => c.stage === stage)?.label || stage.replace('_', ' ');
+      return `Stage Changed: ${stageLabel} (Staff)`;
+    } else if (triggerStr.startsWith('LEAD_STAGE_CHANGED_')) {
+      const stage = triggerStr.replace('LEAD_STAGE_CHANGED_', '');
+      const stageLabel = nurturingColumns.find(c => c.stage === stage)?.label || stage.replace('_', ' ');
+      return `Stage Changed: ${stageLabel} (Lead)`;
+    }
+    return triggers.find(t => t.value === triggerStr)?.label ?? triggerStr;
+  };
 
   const save = async (d: any) => {
     setSaving(true);
@@ -241,7 +352,7 @@ export function NotificationRules() {
   };
 
   const groups = triggers.reduce((a, t) => {
-    const ruleCount = rules.filter(r => r.trigger === t.value).length;
+    const ruleCount = rules.filter(r => getBaseTrigger(r.trigger) === t.value).length;
     if (ruleCount > 0) (a[t.group] = a[t.group] || []).push({ ...t, ruleCount });
     return a;
   }, {} as Record<string, any[]>);
@@ -291,7 +402,7 @@ export function NotificationRules() {
               <div key={grp} className="space-y-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-[#888] px-1">{grp}</p>
                 <div className="space-y-2.5">
-                  {rules.filter(r => items.some((i: any) => i.value === r.trigger)).map(rule => (
+                  {rules.filter(r => items.some((i: any) => i.value === getBaseTrigger(r.trigger))).map(rule => (
                     <div key={rule.id} className={`flex items-center gap-4 p-4 rounded-[12px] border transition-all shadow-sm ${
                       rule.isActive ? 'bg-white border-black/6 hover:border-black/12' : 'bg-[#F9F7F4]/50 border-black/4 opacity-65'
                     }`}>
@@ -302,8 +413,13 @@ export function NotificationRules() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[13px] font-bold text-[#1A1A1A]">{rule.name}</span>
                           <ChannelTag ch={rule.channel} />
+                          {rule.template && (
+                            <span className="text-[10px] font-semibold text-[#555] bg-black/5 border border-black/5 px-2 py-0.5 rounded-[4px]">
+                              Template: {rule.template.name}
+                            </span>
+                          )}
                         </div>
-                        <p className="text-xs text-[#777] mt-0.5 truncate">{triggers.find(t => t.value === rule.trigger)?.label}</p>
+                        <p className="text-xs text-[#777] mt-0.5 truncate">{getTriggerLabel(rule.trigger)}</p>
                       </div>
                       <div className="flex flex-wrap gap-1.5 max-w-[200px] justify-end">
                         {rule.offsets.map(o => (
@@ -391,7 +507,7 @@ export function NotificationRules() {
 
       {modal && (
         <RuleModal
-          init={editing ? { name: editing.name, description: editing.description || '', trigger: editing.trigger, channel: editing.channel, offsets: editing.offsets, isActive: editing.isActive } : emptyForm()}
+          init={editing ? { name: editing.name, description: editing.description || '', trigger: editing.trigger, channel: editing.channel, templateId: editing.templateId || '', offsets: editing.offsets, isActive: editing.isActive } : emptyForm()}
           onSave={save}
           onClose={() => { setModal(false); setEditing(null); }}
           saving={saving}

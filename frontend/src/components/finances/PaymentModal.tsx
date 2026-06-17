@@ -10,9 +10,10 @@ interface PaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   fee: any;
+  onConnectorError?: (connector: string, message: string) => void;
 }
 
-export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
+export const PaymentModal = ({ isOpen, onClose, fee, onConnectorError }: PaymentModalProps) => {
   const { recordPayment, generatePaymentLink, syncPaymentStatus, getExistingLink } = useFinanceStore();
   const { user } = useAuthStore();
   const sector = user?.sector || 'GENERIC';
@@ -20,6 +21,7 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
 
   const [loading, setLoading] = React.useState(false);
   const [paymentLink, setPaymentLink] = React.useState('');
+  const [linkAmount, setLinkAmount] = React.useState(0);
   const [formData, setFormData] = React.useState({
     amount: 0,
     method: 'UPI',
@@ -31,10 +33,14 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
     setToast({ isVisible: true, message, type });
   };
 
+  const remainingAmount = fee ? fee.amount - (fee.payments?.reduce((sum: number, p: any) => sum + p.amount, 0) || 0) : 0;
+
   React.useEffect(() => {
     if (fee) {
       const remaining = fee.amount - (fee.payments?.reduce((sum: number, p: any) => sum + p.amount, 0) || 0);
       setFormData(prev => ({ ...prev, amount: remaining }));
+      setLinkAmount(remaining);
+      setPaymentLink('');
       
       // Auto-check for existing link
       const checkExisting = async () => {
@@ -63,7 +69,7 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
 
   const generateLink = async () => {
     setLoading(true);
-    const { link, error, isNew } = await generatePaymentLink(fee.id);
+    const { link, error, isNew, connectorError, connector } = await generatePaymentLink(fee.id, linkAmount);
     if (link) {
       setPaymentLink(link);
       if (isNew === false) {
@@ -71,6 +77,9 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
       } else {
         showToast('Payment link generated successfully!', 'success');
       }
+    } else if (connectorError && connector) {
+      onConnectorError?.(connector, error || 'Connector not configured');
+      onClose();
     } else if (error) {
       showToast(error, 'error');
     }
@@ -82,6 +91,9 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
     const result = await syncPaymentStatus(fee.id);
     if (result.updated) {
       showToast('Payment verified! Status updated to COMPLETED.', 'success');
+      onClose();
+    } else if (result.connectorError && result.connector) {
+      onConnectorError?.(result.connector, result.message);
       onClose();
     } else {
       showToast(result.message || 'No payment detected yet.', 'error');
@@ -177,15 +189,39 @@ export const PaymentModal = ({ isOpen, onClose, fee }: PaymentModalProps) => {
             </div>
 
             {!paymentLink ? (
-              <button 
-                type="button"
-                onClick={generateLink}
-                disabled={loading}
-                className="w-full bg-blue-50 border border-blue-100 text-blue-600 hover:bg-blue-100/50 text-blue font-bold py-3.5 rounded-[8px] transition-all flex items-center justify-center gap-2"
-              >
-                <LinkIcon size={18} />
-                GenerateOnlinePaymentLink
-              </button>
+              <div className="space-y-4 w-full border-t border-black/5 pt-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">PaymentLinkAmount</label>
+                  <div className="relative">
+                    <IndianRupee className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                    <input 
+                      type="number"
+                      required
+                      value={linkAmount}
+                      onChange={(e) => setLinkAmount(parseFloat(e.target.value) || 0)}
+                      className="w-full bg-gray-50 border border-black/10 rounded-[8px] pl-12 pr-4 py-3 outline-none focus:border-black/20 text-[#1A1A1A] font-semibold"
+                    />
+                  </div>
+                  {linkAmount > remainingAmount ? (
+                    <p className="text-[10px] text-red-500 px-1 font-bold leading-tight">
+                      Requested amount exceeds remaining balance of ₹{remainingAmount}.
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 px-1 italic leading-tight">
+                      Specify partial amount for payment link generation.
+                    </p>
+                  )}
+                </div>
+                <button 
+                  type="button"
+                  onClick={generateLink}
+                  disabled={loading || linkAmount <= 0 || linkAmount > remainingAmount}
+                  className="w-full bg-blue-50 border border-blue-100 text-blue-600 hover:bg-blue-100/50 disabled:bg-slate-50 disabled:text-slate-400 disabled:border-black/10 disabled:cursor-not-allowed text-blue font-bold py-3.5 rounded-[8px] transition-all flex items-center justify-center gap-2"
+                >
+                  <LinkIcon size={18} />
+                  GenerateOnlinePaymentLink
+                </button>
+              </div>
             ) : (
               <div className="bg-[#F5F1EB]/40 border border-black/10 rounded-[12px] p-4 text-[#1A1A1A]">
                 <p className="text-xs font-bold text-slate-500 mb-2 uppercase tracking-widest">{shareLabel}:</p>

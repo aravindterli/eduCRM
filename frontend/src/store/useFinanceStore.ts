@@ -10,7 +10,8 @@ interface FinanceState {
   fetchStats: () => Promise<void>;
   recordPayment: (data: any) => Promise<boolean>;
   getExistingLink: (feeId: string) => Promise<string | null>;
-  generatePaymentLink: (feeId: string) => Promise<{ link: string | null, error: string | null, isNew?: boolean, connectorError?: boolean, connector?: string }>;
+  generatePaymentLink: (feeId: string, amount?: number) => Promise<{ link: string | null, error: string | null, isNew?: boolean, connectorError?: boolean, connector?: string }>;
+  updateFeeAmount: (feeId: string, amount: number) => Promise<boolean>;
   syncPaymentStatus: (feeId: string) => Promise<{ updated: boolean, message: string, connectorError?: boolean, connector?: string }>;
 }
 
@@ -65,9 +66,9 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
     }
   },
 
-  generatePaymentLink: async (feeId: string) => {
+  generatePaymentLink: async (feeId: string, amount?: number) => {
     try {
-      const data = await financeService.generatePaymentLink(feeId);
+      const data = await financeService.generatePaymentLink(feeId, amount);
       return { link: data.link || null, error: null, isNew: data.isNew };
     } catch (error: any) {
       if (error.response?.status === 401) return { link: null, error: null };
@@ -83,6 +84,19 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       console.error('Failed to generate payment link:', error);
       const errorMessage = error.response?.data?.message || 'Failed to generate payment link. Please try again.';
       return { link: null, error: errorMessage };
+    }
+  },
+
+  updateFeeAmount: async (feeId: string, amount: number) => {
+    try {
+      await financeService.updateFeeAmount(feeId, amount);
+      get().fetchFees();
+      get().fetchStats();
+      return true;
+    } catch (error: any) {
+      if (error.response?.status === 401) return false;
+      console.error('Failed to update fee amount:', error);
+      return false;
     }
   },
 

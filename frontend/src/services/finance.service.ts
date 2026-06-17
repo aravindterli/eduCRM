@@ -22,8 +22,13 @@ export const financeService = {
     return response.data;
   },
 
-  generatePaymentLink: async (feeId: string) => {
-    const response = await API.post(`/finance/fees/${feeId}/link`);
+  generatePaymentLink: async (feeId: string, amount?: number) => {
+    const response = await API.post(`/finance/fees/${feeId}/link`, amount !== undefined ? { amount } : {});
+    return response.data;
+  },
+
+  updateFeeAmount: async (feeId: string, amount: number) => {
+    const response = await API.patch(`/finance/fees/${feeId}`, { amount });
     return response.data;
   },
 

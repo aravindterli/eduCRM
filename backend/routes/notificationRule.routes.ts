@@ -11,9 +11,9 @@ router.use(authenticate);
 // ─── SPECIFIC PATHS MUST COME BEFORE PARAMETERIZED ROUTES ──────────────────
 
 // Queue management
-router.get('/queue', NotificationRuleController.getQueue);
-router.post('/queue/:id/retry', NotificationRuleController.retryQueued);
-router.delete('/queue/:id', NotificationRuleController.cancelQueued);
+router.get('/queue', authorize(['ADMIN']), NotificationRuleController.getQueue);
+router.post('/queue/:id/retry', authorize(['ADMIN']), NotificationRuleController.retryQueued);
+router.delete('/queue/:id', authorize(['ADMIN']), NotificationRuleController.cancelQueued);
 
 // Manual one-shot scheduling
 router.post('/schedule', authorize(['ADMIN']), NotificationRuleController.scheduleOne);

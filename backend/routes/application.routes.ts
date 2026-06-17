@@ -8,7 +8,7 @@ import {
   getAdmissionLetter,
   getPublicApplicationDetails
 } from '../controllers/application.controller';
-import { authenticate, authorize } from '../middleware/auth';
+import { authenticate, authorize, checkPermission } from '../middleware/auth';
 
 const router = Router();
 
@@ -18,11 +18,11 @@ router.get('/public/:id', getPublicApplicationDetails);
 router.use(authenticate);
 router.use(authorize(['ADMIN', 'COUNSELOR']));
 
-router.post('/', createApplication);
-router.get('/', getApplications);
-router.patch('/:id/status', updateStatus);
-router.post('/:id/confirm', confirmAdmission);
-router.get('/:id/letter', getAdmissionLetter);
-router.post('/:id/documents', uploadDocument);
+router.post('/', checkPermission('applications', 'write'), createApplication);
+router.get('/', checkPermission('applications', 'read'), getApplications);
+router.patch('/:id/status', checkPermission('applications', 'edit'), updateStatus);
+router.post('/:id/confirm', checkPermission('applications', 'edit'), confirmAdmission);
+router.get('/:id/letter', checkPermission('applications', 'read'), getAdmissionLetter);
+router.post('/:id/documents', checkPermission('applications', 'edit'), uploadDocument);
 
 export default router;

@@ -15,11 +15,20 @@ export class MetaService {
   async fetchLeadData(leadgenId: string, tenantId?: string) {
     let accessToken: string;
     if (tenantId) {
-      const creds = await ConnectorCredentials.getMeta(tenantId);
-      accessToken = creds.accessToken || creds.whatsappToken;
+      // Use MetaLeads connector (Page Access Token with leads_retrieval permission),
+      // NOT the Meta/WhatsApp connector.
+      const creds = await ConnectorCredentials.getMetaLeads(tenantId);
+      accessToken = creds.accessToken || '';
+      if (!accessToken) {
+        throw new Error(
+          'Meta Leads connector is missing a Page Access Token. ' +
+          'Go to Settings → Connectors → Meta Ads (Facebook/Instagram Lead Gen) and enter your Page Access Token ' +
+          '(with leads_retrieval, pages_manage_metadata, pages_read_engagement permissions).'
+        );
+      }
     } else {
       accessToken = process.env.META_ACCESS_TOKEN || '';
-      if (!accessToken) throw new ConnectorNotConfiguredError('Meta (WhatsApp)', 'META_ACCESS_TOKEN not configured');
+      if (!accessToken) throw new ConnectorNotConfiguredError('Meta (Lead Ads)', 'META_ACCESS_TOKEN not configured in .env');
     }
 
     try {
@@ -28,11 +37,9 @@ export class MetaService {
       });
       return response.data;
     } catch (error: any) {
-      console.error('[MetaService] Error fetching lead data:', error.response?.data || error.message);
-      if (error.response?.data) {
-        throw new Error(`Meta API Error: ${JSON.stringify(error.response.data)}`);
-      }
-      throw error;
+      const detail = error.response?.data ? JSON.stringify(error.response.data) : error.message;
+      console.error('[MetaService] Error fetching lead data:', detail);
+      throw new Error(`Meta API Error (fetchLeadData): ${detail}`);
     }
   }
 
@@ -114,7 +121,7 @@ export class MetaService {
   /**
    * Maps Meta field_data to CRM Lead fields and processes the ingestion
    */
-  async processLead(fbData: any) {
+  async processLead(fbData: any, tenantId?: string) {
     const leadData: any = {
       leadSource: 'Meta (FB/Insta)'
     };
@@ -155,7 +162,7 @@ export class MetaService {
     */
 
     // Use LeadService to handle ingestion (duplicates + auto-assignment)
-    return await LeadService.handlePublicApplication(leadData);
+    return await LeadService.handlePublicApplication(tenantId, leadData);
   }
 
   /**
@@ -219,10 +226,10 @@ export class MetaService {
       for (const form of formList) {
         try {
           const leadsResp = await axios.get(`${this.baseUrl}/${this.version}/${form.id}/leads`, {
-            params: { 
+            params: {
               access_token: accessToken,
               since: fourHoursAgo,
-              limit: 100 
+              limit: 100
             }
           });
 

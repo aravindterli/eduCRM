@@ -4,7 +4,7 @@
 import { MainLayout } from '@/components/layout/MainLayout';
 import {
   User, Shield, Bell, Key, UserPlus, ShieldCheck,
-  AlertCircle, Loader2, Plug, Save, Mail, AtSign,
+  AlertCircle, Loader2, Plug, Save, Mail, AtSign, Layout, Globe
 } from 'lucide-react';
 import React, { Suspense } from 'react';
 import { useAuthStore } from '@/store/auth.store';
@@ -15,6 +15,8 @@ import { UserManagement } from '@/components/settings/UserManagement';
 import { NotificationRules } from '@/components/settings/NotificationRules';
 import { ConnectorsManagement } from '@/components/settings/ConnectorsManagement';
 import { RoleManagement } from '@/components/settings/RoleManagement';
+import { LeadFormConfigure } from '@/components/settings/LeadFormConfigure';
+import { BrandConfigure } from '@/components/settings/BrandConfigure';
 
 // ─── Shared input style ───────────────────────────────────────────────────────
 const inputCls =
@@ -133,9 +135,10 @@ function SettingsPageContent() {
   React.useEffect(() => {
     const tab = searchParams.get('tab');
     if (tab) {
-      const formatted = tab.charAt(0).toUpperCase() + tab.slice(1);
-      if (['Profile', 'Users', 'Roles', 'Notifications', 'Connectors'].includes(formatted)) {
-        setActiveTab(formatted);
+      const tabLabels = ['Profile', 'Users', 'Roles', 'Notifications', 'Connectors', 'Lead Form Configure', 'Brand Configure'];
+      const matched = tabLabels.find(l => l.toLowerCase() === tab.toLowerCase() || l.replace(/\s+/g, '').toLowerCase() === tab.toLowerCase());
+      if (matched) {
+        setActiveTab(matched);
       }
     }
   }, [searchParams]);
@@ -148,6 +151,8 @@ function SettingsPageContent() {
     tabs.push({ icon: Shield, label: 'Roles' });
     tabs.push({ icon: Bell, label: 'Notifications' });
     tabs.push({ icon: Plug, label: 'Connectors' });
+    tabs.push({ icon: Layout, label: 'Lead Form Configure' });
+    tabs.push({ icon: Globe, label: 'Brand Configure' });
   }
 
   return (
@@ -189,6 +194,8 @@ function SettingsPageContent() {
               {activeTab === 'Roles'         && 'Configure role permissions and access control'}
               {activeTab === 'Notifications' && 'Set up automated notification rules and delivery channels'}
               {activeTab === 'Connectors'    && 'Manage third-party integrations and API connections'}
+              {activeTab === 'Lead Form Configure' && 'Customize dynamic fields for lead capture, views, and edits'}
+              {activeTab === 'Brand Configure' && 'Personalize tenant brand logo, support information, and extra details'}
             </p>
           </div>
 
@@ -197,6 +204,8 @@ function SettingsPageContent() {
           {activeTab === 'Roles'         && <RoleManagement />}
           {activeTab === 'Notifications' && <NotificationRules />}
           {activeTab === 'Connectors'    && <ConnectorsManagement />}
+          {activeTab === 'Lead Form Configure' && <LeadFormConfigure />}
+          {activeTab === 'Brand Configure' && <BrandConfigure />}
         </div>
       </div>
     </MainLayout>

@@ -12,19 +12,21 @@ import { SuperadminDashboard } from '@/components/dashboard/views/SuperadminDash
 import { StandardUserDashboard } from '@/components/dashboard/views/StandardUserDashboard';
 
 export default function Dashboard() {
-  const { fetchStats } = useLeadStore();
+  const { fetchStats, fetchStagesAndColumns } = useLeadStore();
   const {
     funnelData,
     financeData,
     leadStats,
     programData,
     counselorData,
+    agentPerformance,
     fetchFunnel,
     fetchFinance,
     fetchLeadStats,
     fetchPrograms,
     fetchCounselors,
     fetchActivities,
+    fetchAgentPerformance,
     loading,
   } = useReportStore();
 
@@ -36,6 +38,9 @@ export default function Dashboard() {
 
     if (user.role === 'SUPERADMIN') return; // superadmin loads its own data
 
+    // Fetch dynamic stage config (shared by both dashboards)
+    fetchStagesAndColumns();
+
     if (user.role === 'ADMIN') {
       fetchFunnel();
       fetchLeadStats();
@@ -44,13 +49,14 @@ export default function Dashboard() {
       fetchCounselors();
       fetchFinance();
       fetchStats();
+      fetchAgentPerformance();
     } else {
       // STANDARDUSER — load lead stats and funnel only
       fetchFunnel();
       fetchLeadStats();
       fetchStats();
     }
-  }, [user, fetchStats, fetchFunnel, fetchFinance, fetchLeadStats, fetchPrograms, fetchCounselors, fetchActivities]);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!user || loading) {
     return (
@@ -70,15 +76,15 @@ export default function Dashboard() {
   // Derived metrics shared between dashboards
   const acquisitionData = (leadStats?.dailyLeads || [])
     .map((d: any) => ({
-      label: new Date(d.date).toLocaleDateString(undefined, { weekday: 'short' }),
+      label: new Date(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
       value: d.count,
     }))
     .reverse()
-    .slice(-7);
+    .slice(-30);
 
   const revenueTrend = (financeData?.revenueByMonth || []).map((d: any) => ({
-    label: new Date(d.month).toLocaleDateString(undefined, { month: 'short' }),
-    value: d.revenue,
+    label: new Date(d.month).toLocaleDateString(undefined, { month: 'short', year: '2-digit' }),
+    value: Number(d.revenue) || 0,
   }));
 
   const totalFees =
@@ -87,16 +93,16 @@ export default function Dashboard() {
       0
     ) || 0;
 
+  const totalRevenue = revenueTrend.reduce((acc: number, curr: any) => acc + curr.value, 0);
+
   const metrics = {
     totalLeads: funnelData.find((f: any) => f.stage === 'Leads')?.count || 0,
     applications: funnelData.find((f: any) => f.stage === 'Applications')?.count || 0,
     admissions: funnelData.find((f: any) => f.stage === 'Admissions')?.count || 0,
-    revenue: revenueTrend.reduce((acc: number, curr: any) => acc + curr.value, 0),
+    revenue: totalRevenue,
     collectionRate:
       totalFees > 0
-        ? Math.round(
-          (revenueTrend.reduce((acc: number, curr: any) => acc + curr.value, 0) / totalFees) * 100
-        )
+        ? Math.round((totalRevenue / totalFees) * 100)
         : 0,
   };
 
@@ -117,18 +123,27 @@ export default function Dashboard() {
         {/* admin tab switcher — only shown to ADMIN */}
         {user.role === 'ADMIN' && (
           <div className="flex items-center gap-1 bg-white border border-black/10 shadow-sm p-1 rounded-[12px]">
-            {(['overview', 'agents', 'deals'] as const).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setAdminTab(tab)}
-                className={`px-5 py-1.5 text-xs font-bold capitalize transition-all rounded-[8px] ${adminTab === tab
-                  ? 'bg-[#1A1A1A] text-[#F5F1EB] shadow-sm'
-                  : 'text-slate-600 hover:text-[#1A1A1A] hover:bg-[#F5F1EB]/50'
-                  }`}
-              >
-                {tab}
-              </button>
-            ))}
+            {(['overview', 'agents', 'deals'] as const).map((tab) => {
+              const sector = user?.sector || 'GENERIC';
+              let tabLabel = tab as string;
+              if (tab === 'agents') {
+                tabLabel = sector === 'REAL_ESTATE' ? 'agents' : sector === 'HEALTHCARE' ? 'staff' : sector === 'EDUCATION' ? 'counselors' : 'team';
+              } else if (tab === 'deals') {
+                tabLabel = sector === 'REAL_ESTATE' ? 'bookings' : sector === 'HEALTHCARE' ? 'patients' : sector === 'EDUCATION' ? 'deals' : 'deals';
+              }
+              return (
+                <button
+                  key={tab}
+                  onClick={() => setAdminTab(tab)}
+                  className={`px-5 py-1.5 text-xs font-bold capitalize transition-all rounded-[8px] ${adminTab === tab
+                    ? 'bg-[#1A1A1A] text-[#F5F1EB] shadow-sm'
+                    : 'text-slate-600 hover:text-[#1A1A1A] hover:bg-[#F5F1EB]/50'
+                    }`}
+                >
+                  {tabLabel}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -145,6 +160,7 @@ export default function Dashboard() {
           acquisitionData={acquisitionData}
           programData={programData}
           counselorData={counselorData}
+          agentPerformance={agentPerformance}
           activeTab={adminTab}
         />
       )}

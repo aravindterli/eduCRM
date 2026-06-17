@@ -30,7 +30,15 @@ async function main() {
         reports: { read: true, write: false, edit: false, delete: false },
         marketing: { read: false, write: false, edit: false, delete: false },
         finance: { read: false, write: false, edit: false, delete: false },
-        settings: { read: false, write: false, edit: false, delete: false }
+        settings: { read: false, write: false, edit: false, delete: false },
+        counseling: { read: true, write: true, edit: true, delete: false },
+        meetings: { read: true, write: true, edit: true, delete: false },
+        applications: { read: true, write: true, edit: true, delete: false },
+        documents: { read: true, write: true, edit: true, delete: false },
+        programs: { read: true, write: false, edit: false, delete: false },
+        webinars: { read: false, write: false, edit: false, delete: false },
+        templates: { read: true, write: true, edit: true, delete: false },
+        broadcast: { read: true, write: false, edit: false, delete: false }
       }
     },
     {
@@ -43,7 +51,15 @@ async function main() {
         reports: { read: true, write: true, edit: false, delete: false },
         marketing: { read: false, write: false, edit: false, delete: false },
         finance: { read: true, write: false, edit: false, delete: false },
-        settings: { read: false, write: false, edit: false, delete: false }
+        settings: { read: false, write: false, edit: false, delete: false },
+        counseling: { read: true, write: true, edit: true, delete: true },
+        meetings: { read: true, write: true, edit: true, delete: true },
+        applications: { read: true, write: true, edit: true, delete: true },
+        documents: { read: true, write: true, edit: true, delete: true },
+        programs: { read: true, write: false, edit: false, delete: false },
+        webinars: { read: false, write: false, edit: false, delete: false },
+        templates: { read: true, write: true, edit: true, delete: true },
+        broadcast: { read: true, write: true, edit: true, delete: false }
       }
     },
     {
@@ -56,7 +72,15 @@ async function main() {
         reports: { read: true, write: false, edit: false, delete: false },
         marketing: { read: true, write: true, edit: true, delete: true },
         finance: { read: false, write: false, edit: false, delete: false },
-        settings: { read: false, write: false, edit: false, delete: false }
+        settings: { read: false, write: false, edit: false, delete: false },
+        counseling: { read: true, write: false, edit: false, delete: false },
+        meetings: { read: true, write: false, edit: false, delete: false },
+        applications: { read: false, write: false, edit: false, delete: false },
+        documents: { read: true, write: false, edit: false, delete: false },
+        programs: { read: true, write: false, edit: false, delete: false },
+        webinars: { read: true, write: true, edit: true, delete: true },
+        templates: { read: true, write: true, edit: true, delete: true },
+        broadcast: { read: true, write: true, edit: true, delete: true }
       }
     },
     {
@@ -69,7 +93,15 @@ async function main() {
         reports: { read: true, write: false, edit: false, delete: false },
         marketing: { read: false, write: false, edit: false, delete: false },
         finance: { read: true, write: true, edit: true, delete: false },
-        settings: { read: false, write: false, edit: false, delete: false }
+        settings: { read: false, write: false, edit: false, delete: false },
+        counseling: { read: true, write: true, edit: true, delete: false },
+        meetings: { read: true, write: true, edit: true, delete: false },
+        applications: { read: true, write: true, edit: true, delete: false },
+        documents: { read: true, write: true, edit: true, delete: false },
+        programs: { read: true, write: false, edit: false, delete: false },
+        webinars: { read: false, write: false, edit: false, delete: false },
+        templates: { read: true, write: true, edit: true, delete: false },
+        broadcast: { read: true, write: false, edit: false, delete: false }
       }
     }
   ];

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { MainLayout } from '@/components/layout/MainLayout';
-import { useLeadStore } from '@/store/useLeadStore';
+import { useLeadStore, NurturingColumn, defaultColumns } from '@/store/useLeadStore';
 import { leadService } from '@/services/lead.service';
 import { LeadDetails } from '@/components/leads/LeadDetails';
 import { LeadForm } from '@/components/leads/LeadForm';
@@ -22,6 +22,7 @@ import {
   ChevronRight,
   Trash2,
   Plus,
+  Pencil,
   Sparkles,
   MessageCircle,
   UserCheck,
@@ -37,31 +38,7 @@ import { FollowUpAlert } from '@/components/leads/FollowUpAlert';
 import { AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '@/store/auth.store';
 
-interface NurturingColumn {
-  id: string;
-  label: string;
-  stage: string;
-  icon: string;
-  color: string;
-  bg: string;
-  border: string;
-  isDefault?: boolean;
-  tag?: string;
-}
 
-const defaultColumns: NurturingColumn[] = [
-  { id: 'new', label: 'New', stage: 'NEW', icon: 'Sparkles', color: 'text-blue-600', bg: 'bg-blue-100/70', border: 'border-blue-200', isDefault: true },
-  { id: 'contacted', label: 'Contacted', stage: 'CONTACTED', icon: 'Phone', color: 'text-indigo-600', bg: 'bg-indigo-100/70', border: 'border-indigo-200', isDefault: true },
-  { id: 'responded', label: 'Responded', stage: 'RESPONDED', icon: 'MessageCircle', color: 'text-cyan-600', bg: 'bg-cyan-100/70', border: 'border-cyan-200', isDefault: true },
-  { id: 'qualified', label: 'Qualified', stage: 'QUALIFIED', icon: 'UserCheck', color: 'text-teal-600', bg: 'bg-teal-100/70', border: 'border-teal-200', isDefault: true },
-  { id: 'meetingScheduled', label: 'Meeting Scheduled', stage: 'MEETING SCHEDULED', icon: 'CalendarIcon', color: 'text-amber-600', bg: 'bg-amber-100/70', border: 'border-amber-200', isDefault: true },
-  { id: 'proposalSent', label: 'Proposal Sent', stage: 'PROPOSAL SENT', icon: 'FileText', color: 'text-purple-600', bg: 'bg-purple-100/70', border: 'border-purple-200', isDefault: true },
-  { id: 'negotiation', label: 'Negotiation', stage: 'NEGOTIATION', icon: 'Handshake', color: 'text-emerald-600', bg: 'bg-emerald-100/70', border: 'border-emerald-200', isDefault: true },
-  { id: 'converted', label: 'Converted', stage: 'CONVERTED', icon: 'Award', color: 'text-yellow-600', bg: 'bg-yellow-100/70', border: 'border-yellow-200', isDefault: true },
-  { id: 'onHold', label: 'On Hold', stage: 'ON HOLD', icon: 'Pause', color: 'text-slate-600', bg: 'bg-slate-100/70', border: 'border-slate-200', isDefault: true },
-  { id: 'lost', label: 'Lost', stage: 'LOST', icon: 'XCircle', color: 'text-rose-600', bg: 'bg-rose-100/70', border: 'border-rose-200', isDefault: true },
-  { id: 'reEngagement', label: 'Re-Engagement', stage: 'RE-ENGAGEMENT', icon: 'Flame', color: 'text-orange-600', bg: 'bg-orange-100/70', border: 'border-orange-200', isDefault: true },
-];
 
 const getIconComponent = (icon: string) => {
   switch (icon) {
@@ -93,13 +70,8 @@ const getIconComponent = (icon: string) => {
 };
 
 export default function NurturingPage() {
-  const [columns, setColumns] = useState<NurturingColumn[]>(defaultColumns);
-  const [columnData, setColumnData] = useState<Record<string, any[]>>(() => {
-    return defaultColumns.reduce((acc, col) => {
-      acc[col.id] = [];
-      return acc;
-    }, {} as Record<string, any[]>);
-  });
+  const { nurturingColumns, fetchStagesAndColumns, saveNurturingColumns } = useLeadStore();
+  const [columnData, setColumnData] = useState<Record<string, any[]>>({});
   const [loading, setLoading] = useState(true);
   const [selectedLead, setSelectedLead] = useState<any>(null);
   const [leadToEdit, setLeadToEdit] = useState<any>(null);
@@ -108,11 +80,18 @@ export default function NurturingPage() {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showAddStageModal, setShowAddStageModal] = useState(false);
   const [newStageName, setNewStageName] = useState('');
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [renameColumnId, setRenameColumnId] = useState<string | null>(null);
+  const [renameStageName, setRenameStageName] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteColumnId, setDeleteColumnId] = useState<string | null>(null);
+  const [showWarningModal, setShowWarningModal] = useState(false);
+  const [warningMessage, setWarningMessage] = useState('');
   const notifiedIds = React.useRef<Set<string>>(new Set());
 
   const { upcoming, fetchUpcoming, loading: followUpLoading, complete: completeFollowUp } = useFollowUpStore();
 
-  const fetchAllColumns = async (currentColumns = columns) => {
+  const fetchAllColumns = async (currentColumns = nurturingColumns) => {
     setLoading(true);
     try {
       const results = await Promise.all(
@@ -133,17 +112,18 @@ export default function NurturingPage() {
     }
   };
 
-  const fetchTenantConfig = async () => {
-    // Strictly restrict to the 11 approved stages, ignoring server custom stages
-    setColumns(defaultColumns);
-    fetchAllColumns(defaultColumns);
-  };
-
   // 1. Initial Data Fetch (on mount)
   useEffect(() => {
-    fetchTenantConfig();
+    fetchStagesAndColumns();
     fetchUpcoming();
   }, []); // Run only once
+
+  // 2. Reactively fetch leads for columns when nurturingColumns changes
+  useEffect(() => {
+    if (nurturingColumns && nurturingColumns.length > 0) {
+      fetchAllColumns(nurturingColumns);
+    }
+  }, [nurturingColumns]);
 
   // 2. Alert Checker Interval
   useEffect(() => {
@@ -181,7 +161,7 @@ export default function NurturingPage() {
   const handleDrop = async (e: React.DragEvent, targetColumnId: string) => {
     e.preventDefault();
     const leadId = e.dataTransfer.getData('leadId');
-    const targetColumn = columns.find(c => c.id === targetColumnId);
+    const targetColumn = (nurturingColumns || []).find(c => c.id === targetColumnId);
 
     if (!targetColumn) return;
 
@@ -232,41 +212,42 @@ export default function NurturingPage() {
 
   const handleAddStage = async (stageName: string) => {
     const id = stageName.toLowerCase().replace(/[^a-zA-Z0-9]+(.)/g, (m, chr) => chr.toUpperCase());
-    const newColumn = {
+    
+    const premiumPalettes = [
+      { color: 'text-purple-600', bg: 'bg-purple-100/70', border: 'border-purple-200' },
+      { color: 'text-fuchsia-600', bg: 'bg-fuchsia-100/70', border: 'border-fuchsia-200' },
+      { color: 'text-pink-600', bg: 'bg-pink-100/70', border: 'border-pink-200' },
+      { color: 'text-rose-600', bg: 'bg-rose-100/70', border: 'border-rose-200' },
+      { color: 'text-orange-600', bg: 'bg-orange-100/70', border: 'border-orange-200' },
+      { color: 'text-lime-600', bg: 'bg-lime-100/70', border: 'border-lime-200' },
+      { color: 'text-emerald-600', bg: 'bg-emerald-100/70', border: 'border-emerald-200' },
+      { color: 'text-teal-600', bg: 'bg-teal-100/70', border: 'border-teal-200' },
+      { color: 'text-sky-600', bg: 'bg-sky-100/70', border: 'border-sky-200' },
+      { color: 'text-indigo-600', bg: 'bg-indigo-100/70', border: 'border-indigo-200' }
+    ];
+
+    const customStagesCount = (nurturingColumns || []).filter(c => !c.isDefault).length;
+    const selectedColor = premiumPalettes[customStagesCount % premiumPalettes.length];
+
+    const newColumn: NurturingColumn = {
       id,
       label: stageName,
       stage: stageName.toUpperCase().replace(/\s+/g, '_'),
       icon: 'LayoutGrid',
-      color: 'text-purple-400',
-      bg: 'bg-purple-500/10',
-      border: 'border-purple-500/20'
+      ...selectedColor
     };
 
-    const updatedColumns = [...columns, newColumn];
-    setColumns(updatedColumns);
+    const updatedColumns = [...(nurturingColumns || []), newColumn];
     setColumnData(prev => ({ ...prev, [id]: [] }));
 
-    // Save to backend
-    const token = useAuthStore.getState().token;
-    if (token) {
-      const customStagesOnly = updatedColumns.filter(c => !defaultColumns.find(dc => dc.id === c.id));
-      try {
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/tenant/config`, {
-          method: 'PUT',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ config: { customStages: customStagesOnly } })
-        });
-      } catch (error) {
-        console.error('Failed to save tenant config:', error);
-      }
+    // Store in Session Storage
+    if (typeof window !== 'undefined') {
+      const colorsCache = JSON.parse(sessionStorage.getItem('centracrm_custom_stage_colors') || '{}');
+      colorsCache[newColumn.stage] = selectedColor;
+      sessionStorage.setItem('centracrm_custom_stage_colors', JSON.stringify(colorsCache));
     }
 
-    // Fetch leads for the new column
-    const res = await leadService.getAll(1, 100, { stage: newColumn.stage });
-    setColumnData(prev => ({ ...prev, [id]: res.leads }));
+    await saveNurturingColumns(updatedColumns);
   };
 
   const handleColumnDragStart = (e: React.DragEvent, columnId: string) => {
@@ -279,49 +260,28 @@ export default function NurturingPage() {
     const sourceColumnId = e.dataTransfer.getData('columnId');
     if (!sourceColumnId || sourceColumnId === targetColumnId) return;
 
-    const sourceIndex = columns.findIndex(c => c.id === sourceColumnId);
-    const targetIndex = columns.findIndex(c => c.id === targetColumnId);
+    const sourceIndex = (nurturingColumns || []).findIndex(c => c.id === sourceColumnId);
+    const targetIndex = (nurturingColumns || []).findIndex(c => c.id === targetColumnId);
 
-    const updatedColumns = [...columns];
+    const updatedColumns = [...(nurturingColumns || [])];
     const [movedColumn] = updatedColumns.splice(sourceIndex, 1);
     updatedColumns.splice(targetIndex, 0, movedColumn);
 
-    setColumns(updatedColumns);
-
-    // Save order to backend
-    const token = useAuthStore.getState().token;
-    if (token) {
-      try {
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/tenant/config`, {
-          method: 'PUT',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ config: { customStages: updatedColumns } })
-        });
-      } catch (error) {
-        console.error('Failed to save tenant config:', error);
-      }
-    }
+    await saveNurturingColumns(updatedColumns);
   };
 
   const handleDeleteStage = async (columnId: string) => {
-    const column = columns.find(c => c.id === columnId);
-    if (column?.isDefault) {
-      alert('Cannot delete the default landing stage!');
-      return;
+    const column = (nurturingColumns || []).find(c => c.id === columnId);
+    if (!column) return;
+
+    const updatedColumns = (nurturingColumns || []).filter(c => c.id !== columnId);
+
+    // Remove from sessionStorage cache
+    if (typeof window !== 'undefined') {
+      const colorsCache = JSON.parse(sessionStorage.getItem('centracrm_custom_stage_colors') || '{}');
+      delete colorsCache[column.stage];
+      sessionStorage.setItem('centracrm_custom_stage_colors', JSON.stringify(colorsCache));
     }
-
-    if ((columnData[columnId]?.length || 0) > 0) {
-      alert('Cannot delete a stage with active leads! Please move the leads first.');
-      return;
-    }
-
-    if (!confirm('Are you sure you want to delete this stage?')) return;
-
-    const updatedColumns = columns.filter(c => c.id !== columnId);
-    setColumns(updatedColumns);
 
     setColumnData(prev => {
       const newData = { ...prev };
@@ -329,21 +289,34 @@ export default function NurturingPage() {
       return newData;
     });
 
-    const token = useAuthStore.getState().token;
-    if (token) {
-      try {
-        await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/tenant/config`, {
-          method: 'PUT',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ config: { customStages: updatedColumns } })
-        });
-      } catch (error) {
-        console.error('Failed to save tenant config:', error);
-      }
+    await saveNurturingColumns(updatedColumns);
+  };
+
+  const submitRename = async () => {
+    if (renameColumnId && renameStageName.trim()) {
+      await handleRenameStage(renameColumnId, renameStageName.trim());
+      setShowRenameModal(false);
+      setRenameColumnId(null);
+      setRenameStageName('');
     }
+  };
+
+  const submitDelete = async () => {
+    if (deleteColumnId) {
+      await handleDeleteStage(deleteColumnId);
+      setShowDeleteModal(false);
+      setDeleteColumnId(null);
+    }
+  };
+
+  const handleRenameStage = async (columnId: string, newLabel: string) => {
+    const updatedColumns = (nurturingColumns || []).map(c => {
+      if (c.id === columnId) {
+        return { ...c, label: newLabel };
+      }
+      return c;
+    });
+    await saveNurturingColumns(updatedColumns);
   };
 
   const { leads, fetchLeads } = useLeadStore();
@@ -379,6 +352,14 @@ export default function NurturingPage() {
             title="Refresh Pipeline"
           >
             <RotateCcw size={18} className={loading ? 'animate-spin' : ''} />
+          </button>
+
+          <button
+            onClick={() => setShowAddStageModal(true)}
+            className="flex items-center gap-2 bg-black hover:bg-black/90 text-white px-4 py-2 rounded-[8px] transition-all shadow-sm text-xs font-bold"
+          >
+            <Plus size={14} />
+            <span>Add Stage</span>
           </button>
 
           <div className="flex bg-white p-1 rounded-[12px] border border-black/10 shadow-sm">
@@ -427,7 +408,7 @@ export default function NurturingPage() {
         </div>
       ) : (
         <div className="flex overflow-x-auto custom-scrollbar gap-6 h-[calc(100vh-240px)] pb-4 -mx-4 px-4 animate-in fade-in duration-500">
-          {columns.map((column) => (
+          {(nurturingColumns || []).map((column) => (
             <div
               key={column.id}
               className="flex flex-col h-full min-w-[280px] w-[280px] bg-gray-50 border border-black/10 rounded-[16px] overflow-hidden shadow-sm flex-shrink-0"
@@ -449,6 +430,42 @@ export default function NurturingPage() {
                   <span className={`text-[9px] px-2 py-0.5 rounded-[6px] bg-white border ${column.border} ${column.color} font-mono font-bold shadow-sm`}>
                     {columnData[column.id]?.length || 0}
                   </span>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {column.stage !== 'NEW' && (
+                    <>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRenameColumnId(column.id);
+                          setRenameStageName(column.label);
+                          setShowRenameModal(true);
+                        }}
+                        className="p-1 hover:bg-black/5 text-slate-400 hover:text-slate-700 rounded-[6px] transition-colors border border-transparent"
+                        title="Rename Stage"
+                      >
+                        <Pencil size={12} />
+                      </button>
+
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if ((columnData[column.id]?.length || 0) > 0) {
+                            setWarningMessage('Cannot delete a stage with active leads! Please move the leads first.');
+                            setShowWarningModal(true);
+                            return;
+                          }
+                          setDeleteColumnId(column.id);
+                          setShowDeleteModal(true);
+                        }}
+                        className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-[6px] transition-colors border border-transparent hover:border-rose-100"
+                        title="Delete Stage"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -499,6 +516,139 @@ export default function NurturingPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {showAddStageModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowAddStageModal(false); setNewStageName(''); }} />
+          <div className="relative w-full max-w-sm bg-white border border-black/10 rounded-[16px] p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-[#1A1A1A]">
+            <h3 className="text-lg font-bold mb-2">Add New Stage</h3>
+            <p className="text-xs text-slate-500 font-semibold mb-4">
+              Enter a name for the new nurturing pipeline stage.
+            </p>
+            <input
+              type="text"
+              value={newStageName}
+              onChange={(e) => setNewStageName(e.target.value)}
+              placeholder="e.g. Follow Up Three"
+              className="w-full bg-white border border-black/10 rounded-[8px] px-3 py-2 text-xs outline-none focus:border-black transition-all mb-6 text-[#1A1A1A] font-semibold"
+            />
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowAddStageModal(false);
+                  setNewStageName('');
+                }}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-white hover:bg-slate-50 border border-black/10 transition-all shadow-sm text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={async () => {
+                  if (newStageName.trim()) {
+                    await handleAddStage(newStageName.trim());
+                    setShowAddStageModal(false);
+                    setNewStageName('');
+                  }
+                }}
+                disabled={!newStageName.trim()}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-black hover:bg-black/90 text-white shadow-md transition-all disabled:opacity-50"
+              >
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showRenameModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowRenameModal(false); setRenameColumnId(null); setRenameStageName(''); }} />
+          <div className="relative w-full max-w-sm bg-white border border-black/10 rounded-[16px] p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-[#1A1A1A]">
+            <h3 className="text-lg font-bold mb-2">Rename Stage</h3>
+            <p className="text-xs text-slate-500 font-semibold mb-4">
+              Enter a new name for this nurturing stage.
+            </p>
+            <input
+              type="text"
+              value={renameStageName}
+              onChange={(e) => setRenameStageName(e.target.value)}
+              placeholder="Stage Name"
+              className="w-full bg-white border border-black/10 rounded-[8px] px-3 py-2 text-xs outline-none focus:border-black transition-all mb-6 text-[#1A1A1A] font-semibold"
+            />
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowRenameModal(false);
+                  setRenameColumnId(null);
+                  setRenameStageName('');
+                }}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-white hover:bg-slate-50 border border-black/10 transition-all shadow-sm text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitRename}
+                disabled={!renameStageName.trim()}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-black hover:bg-black/90 text-white shadow-md transition-all disabled:opacity-50"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowDeleteModal(false); setDeleteColumnId(null); }} />
+          <div className="relative w-full max-w-sm bg-white border border-black/10 rounded-[16px] p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-[#1A1A1A]">
+            <h3 className="text-lg font-bold mb-2 text-rose-600">Delete Stage</h3>
+            <p className="text-xs text-slate-500 font-semibold mb-6">
+              Are you sure you want to delete this stage? This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setShowDeleteModal(false);
+                  setDeleteColumnId(null);
+                }}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-white hover:bg-slate-50 border border-black/10 transition-all shadow-sm text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitDelete}
+                className="flex-1 px-4 py-2 rounded-[8px] text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-md transition-all"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showWarningModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setShowWarningModal(false); setWarningMessage(''); }} />
+          <div className="relative w-full max-w-sm bg-white border border-black/10 rounded-[16px] p-6 shadow-2xl animate-in zoom-in-95 duration-200 text-[#1A1A1A]">
+            <h3 className="text-lg font-bold mb-2 text-amber-600">Warning</h3>
+            <p className="text-xs text-slate-600 font-semibold mb-6">
+              {warningMessage}
+            </p>
+            <div className="flex justify-end">
+              <button
+                onClick={() => {
+                  setShowWarningModal(false);
+                  setWarningMessage('');
+                }}
+                className="px-6 py-2 rounded-[8px] text-sm font-bold bg-black hover:bg-black/90 text-white shadow-md transition-all"
+              >
+                Okay
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </MainLayout>

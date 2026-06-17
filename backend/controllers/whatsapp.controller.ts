@@ -52,6 +52,7 @@ export const handleWhatsAppWebhook = async (req: Request, res: Response) => {
         await prisma.communicationLog.create({
           data: {
             leadId: lead.id,
+            tenantId: lead.tenantId,
             type: 'WHATSAPP',
             direction: 'INBOUND',
             message: msgBody,

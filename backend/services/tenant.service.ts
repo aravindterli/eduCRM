@@ -1,6 +1,7 @@
 import prisma from '../config/prisma';
 import { Sector } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import CommunicationService from './communication.service';
 
 export class TenantService {
   async createTenant(data: { 
@@ -14,7 +15,7 @@ export class TenantService {
   }) {
     const hashedPassword = await bcrypt.hash(data.adminPassword || 'admin123', 10);
 
-    return await prisma.$transaction(async (tx) => {
+    const tenant = await prisma.$transaction(async (tx) => {
       // 1. Create Tenant
       const tenant = await tx.tenant.create({
         data: {
@@ -50,6 +51,18 @@ export class TenantService {
 
       return tenant;
     });
+
+    // Send welcome email to tenant admin (non-blocking / safe)
+    CommunicationService.sendTenantWelcomeEmail(
+      tenant,
+      data.adminEmail,
+      data.adminName,
+      data.adminPassword
+    ).catch(err => {
+      console.error('[TenantService] Failed to send welcome email:', err);
+    });
+
+    return tenant;
   }
 
   async getAllTenants() {

@@ -1,9 +1,15 @@
-import { PrismaClient, LeadTag, RoleType } from '@prisma/client';
+import { PrismaClient, RoleType } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
 async function main() {
   console.log('Seeding dummy leads...');
+
+  const tenant = await prisma.tenant.findFirst();
+  if (!tenant) {
+    console.error('No tenant found, seeding leads aborted.');
+    return;
+  }
 
   const assignedTo = await prisma.user.findFirst({ where: { role: { type: RoleType.STANDARDUSER } } });
   
@@ -15,7 +21,6 @@ async function main() {
       location: 'Mumbai',
       leadSource: 'Google Ads',
       stage: 'NEW',
-      tag: LeadTag.HOT,
     },
     {
       name: 'Priya Patel',
@@ -24,7 +29,6 @@ async function main() {
       location: 'Delhi',
       leadSource: 'Facebook',
       stage: 'QUALIFIED',
-      tag: LeadTag.WARM,
       assignedId: assignedTo?.id,
     },
     {
@@ -34,7 +38,6 @@ async function main() {
       location: 'Bangalore',
       leadSource: 'Organic Search',
       stage: 'NEGOTIATION',
-      tag: LeadTag.HOT,
       assignedId: assignedTo?.id,
     },
     {
@@ -44,7 +47,6 @@ async function main() {
       location: 'Pune',
       leadSource: 'Referral',
       stage: 'CONTACTED',
-      tag: LeadTag.COLD,
     },
     {
       name: 'Vikram Singh',
@@ -53,14 +55,16 @@ async function main() {
       location: 'Hyderabad',
       leadSource: 'Website Form',
       stage: 'RESPONDED',
-      tag: LeadTag.WARM,
       assignedId: assignedTo?.id,
     }
   ];
 
   for (const leadData of leads) {
     await prisma.lead.create({
-      data: leadData
+      data: {
+        ...leadData,
+        tenantId: tenant.id
+      }
     });
   }
 

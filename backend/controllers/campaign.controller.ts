@@ -9,7 +9,8 @@ import ConnectorCredentials from '../utils/connectorCredentials';
 
 export const createCampaign = async (req: Request, res: Response) => {
   try {
-    const campaign = await CampaignService.createCampaign(req.body);
+    const tenantId = (req as any).user?.tenantId;
+    const campaign = await CampaignService.createCampaign({ ...req.body, tenantId });
     res.status(201).json(campaign);
   } catch (error: any) {
     res.status(400).json({ message: error.message });
@@ -18,7 +19,8 @@ export const createCampaign = async (req: Request, res: Response) => {
 
 export const getROI = async (req: Request, res: Response) => {
   try {
-    const roi = await CampaignService.getCampaignROI();
+    const tenantId = (req as any).user?.tenantId;
+    const roi = await CampaignService.getCampaignROI(tenantId);
     res.json(roi);
   } catch (error: any) {
     res.status(500).json({ message: error.message });
@@ -27,7 +29,8 @@ export const getROI = async (req: Request, res: Response) => {
 
 export const updateCampaign = async (req: Request, res: Response) => {
   try {
-    const campaign = await CampaignService.updateCampaign(req.params.id, req.body);
+    const tenantId = (req as any).user?.tenantId;
+    const campaign = await CampaignService.updateCampaign(req.params.id, req.body, tenantId);
     res.json(campaign);
   } catch (error: any) {
     res.status(400).json({ message: error.message });
@@ -36,7 +39,8 @@ export const updateCampaign = async (req: Request, res: Response) => {
 
 export const deleteCampaign = async (req: Request, res: Response) => {
   try {
-    await CampaignService.deleteCampaign(req.params.id);
+    const tenantId = (req as any).user?.tenantId;
+    await CampaignService.deleteCampaign(req.params.id, tenantId);
     res.status(204).send();
   } catch (error: any) {
     res.status(400).json({ message: error.message });
@@ -176,17 +180,22 @@ export const handleBulkBroadcast = async (req: Request, res: Response) => {
     try {
       const AuditService = (await import('../services/audit.service')).default;
       const userReq = req as any;
-      await AuditService.log('BULK_BROADCAST', userReq.user?.id || 'system', {
-        templateName,
-        emailSubject,
-        emailContent, // Log email content to view history
-        imageUrl,     // Log image URL to view history
-        totalRows: results.totalRows,
-        whatsappSuccess: results.whatsappSuccess,
-        emailSuccess: results.emailSuccess,
-        successes: results.successes,
-        errors: results.errors
-      });
+      await AuditService.log(
+        userReq.user?.tenantId || '',
+        'BULK_BROADCAST',
+        userReq.user?.id || 'system',
+        {
+          templateName,
+          emailSubject,
+          emailContent, // Log email content to view history
+          imageUrl,     // Log image URL to view history
+          totalRows: results.totalRows,
+          whatsappSuccess: results.whatsappSuccess,
+          emailSuccess: results.emailSuccess,
+          successes: results.successes,
+          errors: results.errors
+        }
+      );
     } catch (e) {
       console.error('Failed to log broadcast to AuditLog', e);
     }
@@ -206,8 +215,9 @@ export const handleBulkBroadcast = async (req: Request, res: Response) => {
 export const getBroadcastHistory = async (req: Request, res: Response) => {
   try {
     const prisma = (await import('../config/prisma')).default;
+    const tenantId = (req as any).user?.tenantId;
     const history = await prisma.auditLog.findMany({
-      where: { action: 'BULK_BROADCAST' },
+      where: { action: 'BULK_BROADCAST', tenantId },
       orderBy: { createdAt: 'desc' },
       take: 20
     });

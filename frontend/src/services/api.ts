@@ -32,6 +32,14 @@ api.interceptors.response.use(
       if (code === 'SESSION_REVOKED' && typeof window !== 'undefined') {
         window.location.href = '/sso-logout';
       }
+    } else if (error.response?.status === 403) {
+      const message = error.response.data?.message || "You do not have permission to perform this action.";
+      if (typeof window !== 'undefined') {
+        const event = new CustomEvent('show-global-toast', {
+          detail: { message, type: 'error' }
+        });
+        window.dispatchEvent(event);
+      }
     }
     return Promise.reject(error);
   }

@@ -40,6 +40,12 @@ async function main() {
       content: 'Hi ${name},\n\nYou are successfully registered for the webinar: ${webinarTitle}.\n\nDate: ${webinarDate}\nTime: ${webinarTime}\n\nJoin Link: ${meetingUrl}'
     },
     {
+      name: 'Webinar Reminder Email',
+      channel: 'EMAIL',
+      subject: '⏰ Reminder: Webinar "${webinarTitle}" starts soon',
+      content: 'Hi ${name},\n\nThis is a quick reminder that the webinar "${webinarTitle}" you registered for is starting soon!\n\nDate: ${webinarDate}\nTime: ${webinarTime}\n\nJoin Link: ${meetingUrl}\n\nLooking forward to seeing you there!\n\nBest Regards,\n${fromName}'
+    },
+    {
       name: 'Webinar Reminder',
       channel: 'WHATSAPP',
       content: 'Hi ${name}, the webinar "${webinarTitle}" is starting soon at ${webinarTime}! Click here to join: ${meetingUrl}'
@@ -136,17 +142,6 @@ async function main() {
     }
   ];
 
-  // UPSERT TEMPLATES
-  for (const t of templates) {
-    await prisma.messageTemplate.upsert({
-      where: { name: t.name },
-      update: t,
-      create: t
-    });
-  }
-
-  console.log('✅ Templates Seeded. Creating/Updating Rules...');
-
   const rules = [
     // EXTERNAL RULES
     { trigger: 'LEAD_CREATED', channel: 'EMAIL', templateName: 'Welcome Email (Lead Created)', offsets: [0] },
@@ -156,6 +151,7 @@ async function main() {
     { trigger: 'COUNSELING_SCHEDULED', channel: 'EMAIL', templateName: 'Counseling Invite', offsets: [0, -1440, -60] },
     { trigger: 'WEBINAR_REGISTERED', channel: 'EMAIL', templateName: 'Webinar Confirmation', offsets: [0] },
     { trigger: 'WEBINAR_STARTING', channel: 'WHATSAPP', templateName: 'Webinar Reminder', offsets: [-1440, -60, -15] },
+    { trigger: 'WEBINAR_STARTING', channel: 'EMAIL', templateName: 'Webinar Reminder Email', offsets: [-1440, -60, -15] },
     { trigger: 'APPLICATION_STARTED', channel: 'EMAIL', templateName: 'Application Update', offsets: [0] },
     { trigger: 'APPLICATION_SUBMITTED', channel: 'EMAIL', templateName: 'Application Update', offsets: [0] },
     { trigger: 'APPLICATION_VERIFIED', channel: 'EMAIL', templateName: 'Application Update', offsets: [0] },
@@ -164,10 +160,12 @@ async function main() {
     { trigger: 'FEE_DUE_REMINDER', channel: 'WHATSAPP', templateName: 'Fee Due Reminder', offsets: [-4320, -1440, 0] },
     { trigger: 'PAYMENT_RECEIVED', channel: 'EMAIL', templateName: 'Payment Receipt', offsets: [0] },
     { trigger: 'RE_ENGAGEMENT_DRIP', channel: 'WHATSAPP', templateName: 'Re-engagement Message', offsets: [2880, 10080] },
+    { trigger: 'LEAD_STAGE_CHANGED_CONTACTED', channel: 'EMAIL', templateName: 'Stage Update Notification (Lead)', offsets: [0] },
 
     // INTERNAL RULES
     { trigger: 'LEAD_CREATED', channel: 'INTERNAL', templateName: 'Internal: New Lead Alert', offsets: [0] },
     { trigger: 'LEAD_ASSIGNED', channel: 'INTERNAL', templateName: 'Internal: New Lead Alert', offsets: [0] },
+    { trigger: 'LEAD_STAGE_CHANGED_CONTACTED_INTERNAL', channel: 'INTERNAL', templateName: 'Internal: Lead Stage Changed (Staff)', offsets: [0] },
     { trigger: 'FOLLOW_UP_CREATED', channel: 'INTERNAL', templateName: 'Internal: Follow-up Reminder', offsets: [-30, -10] },
     { trigger: 'FOLLOW_UP_OVERDUE', channel: 'INTERNAL', templateName: 'Internal: Follow-up Overdue', offsets: [60] },
     { trigger: 'COUNSELING_SCHEDULED', channel: 'INTERNAL', templateName: 'Internal: Counseling Handover', offsets: [0, -30, -10] },
@@ -179,34 +177,78 @@ async function main() {
     { trigger: 'SYSTEM_BACKUP', channel: 'INTERNAL', templateName: 'Internal: System Backup', offsets: [0] }
   ];
 
-  for (const r of rules) {
-    const template = await prisma.messageTemplate.findUnique({ where: { name: r.templateName } });
-    if (template) {
-      const existing = await prisma.notificationRule.findFirst({
-        where: { trigger: r.trigger, channel: r.channel, templateId: template.id }
-      });
+  // Fetch all tenants
+  const tenants = await prisma.tenant.findMany();
+  console.log(`Found ${tenants.length} tenant(s).`);
 
-      if (!existing) {
-        await prisma.notificationRule.create({
-          data: {
-            name: `${r.trigger} ${r.channel} Default`,
-            trigger: r.trigger,
-            channel: r.channel,
-            templateId: template.id,
-            isActive: true,
-            offsets: r.offsets
+  for (const tenant of tenants) {
+    console.log(`\n--- Seeding for Tenant: ${tenant.name} (${tenant.slug}) ---`);
+
+    // UPSERT TEMPLATES FOR THIS TENANT
+    const templateIdsMap = {};
+    for (const t of templates) {
+      const templateName = `${t.name} (${tenant.slug})`.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+      const template = await prisma.messageTemplate.upsert({
+        where: {
+          tenantId_name: {
+            tenantId: tenant.id,
+            name: templateName
           }
+        },
+        update: {
+          content: t.content,
+          channel: t.channel,
+          subject: t.subject || null,
+          tenantId: tenant.id
+        },
+        create: {
+          name: templateName,
+          content: t.content,
+          channel: t.channel,
+          subject: t.subject || null,
+          tenantId: tenant.id
+        }
+      });
+      templateIdsMap[t.name] = template.id;
+    }
+    console.log(`  - Seeded ${templates.length} templates.`);
+
+    // UPSERT RULES FOR THIS TENANT
+    for (const r of rules) {
+      const templateId = templateIdsMap[r.templateName];
+      if (templateId) {
+        const existing = await prisma.notificationRule.findFirst({
+          where: { tenantId: tenant.id, trigger: r.trigger, channel: r.channel }
         });
-      } else {
-        await prisma.notificationRule.update({
-          where: { id: existing.id },
-          data: { offsets: r.offsets, isActive: true }
-        });
+
+        if (!existing) {
+          await prisma.notificationRule.create({
+            data: {
+              name: `${r.trigger} ${r.channel} Default`,
+              trigger: r.trigger,
+              channel: r.channel,
+              templateId,
+              isActive: true,
+              offsets: r.offsets,
+              tenantId: tenant.id
+            }
+          });
+        } else {
+          await prisma.notificationRule.update({
+            where: { id: existing.id },
+            data: {
+              templateId,
+              offsets: r.offsets,
+              isActive: true
+            }
+          });
+        }
       }
     }
+    console.log(`  - Seeded/Updated ${rules.length} notification rules.`);
   }
 
-  console.log('🎉 COMPREHENSIVE Notification System Fully Seeded!');
+  console.log('\n🎉 COMPREHENSIVE Notification System Fully Seeded!');
 }
 
 main()

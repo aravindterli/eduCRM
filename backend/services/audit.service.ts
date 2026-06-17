@@ -2,6 +2,8 @@ import prisma from '../config/prisma';
 
 export class AuditService {
   async log(tenantId: string, action: string, userId?: string, details?: any) {
+    // Skip audit logging when tenantId is not available (e.g. background scheduler sync)
+    if (!tenantId) return;
     try {
       return await prisma.auditLog.create({
         data: {

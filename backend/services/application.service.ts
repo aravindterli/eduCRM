@@ -5,6 +5,8 @@ import NotificationDispatcher from './notificationDispatcher.service';
 
 export class ApplicationService {
   async createApplication(data: any) {
+    const catalogId = data.catalogId || data.programId;
+
     // Check if an application already exists for this lead
     const existing = await prisma.application.findUnique({
       where: { leadId: data.leadId }
@@ -12,13 +14,13 @@ export class ApplicationService {
 
     if (existing) {
       let application = existing;
-      const programChanged = existing.programId !== data.programId;
+      const catalogChanged = existing.catalogId !== catalogId;
 
-      if (programChanged) {
+      if (catalogChanged) {
         application = await prisma.application.update({
           where: { id: existing.id },
           data: {
-            program: { connect: { id: data.programId } }
+            catalog: { connect: { id: catalogId } }
           }
         });
       }
@@ -29,14 +31,14 @@ export class ApplicationService {
         data: { stage: 'NEGOTIATION' },
       });
 
-      if (programChanged) {
+      if (catalogChanged) {
         const lead = await prisma.lead.findUnique({ where: { id: data.leadId } });
         if (lead && lead.email) {
           (async () => {
             try {
-              const program = await prisma.program.findUnique({ where: { id: data.programId } });
+              const catalog = await (prisma.catalog as any).findUnique({ where: { id: catalogId } });
               const tenant = await prisma.tenant.findUnique({ where: { id: data.tenantId } });
-              await CommunicationService.sendOnboardingEmail(data.tenantId, lead, application, program, tenant);
+              await CommunicationService.sendOnboardingEmail(data.tenantId, lead, application, catalog, tenant);
             } catch (err) {
               console.error('[ApplicationService] Failed to re-send onboarding email:', err);
             }
@@ -51,7 +53,7 @@ export class ApplicationService {
       data: {
         status: 'STARTED',
         lead: { connect: { id: data.leadId } },
-        program: { connect: { id: data.programId } },
+        catalog: { connect: { id: catalogId } },
         tenant: { connect: { id: data.tenantId } }
       },
     });
@@ -65,6 +67,7 @@ export class ApplicationService {
     const lead = await prisma.lead.findUnique({ where: { id: data.leadId } });
     if (lead) {
       NotificationDispatcher.enqueueFromTrigger({
+        tenantId: data.tenantId,
         trigger: 'APPLICATION_STARTED',
         eventTime: new Date(),
         leadId: lead.id,
@@ -76,9 +79,9 @@ export class ApplicationService {
       if (lead.email) {
         (async () => {
           try {
-            const program = await prisma.program.findUnique({ where: { id: data.programId } });
+            const catalog = await (prisma.catalog as any).findUnique({ where: { id: catalogId } });
             const tenant = await prisma.tenant.findUnique({ where: { id: data.tenantId } });
-            await CommunicationService.sendOnboardingEmail(data.tenantId, lead, application, program, tenant);
+            await CommunicationService.sendOnboardingEmail(data.tenantId, lead, application, catalog, tenant);
           } catch (err) {
             console.error('[ApplicationService] Failed to send onboarding email:', err);
           }
@@ -89,7 +92,19 @@ export class ApplicationService {
     return application;
   }
 
-  async uploadDocument(applicationId: string, docData: any) {
+  async uploadDocument(applicationId: string, docData: any, userId?: string, role?: any) {
+    const roleType = typeof role === 'object' && role !== null ? role.type : role;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    if (isTeamMember && userId) {
+      const app = await prisma.application.findFirst({
+        where: { id: applicationId, lead: { assignedId: userId } }
+      });
+      if (!app) {
+        throw new Error('Unauthorized access: You do not own this application.');
+      }
+    }
+
     return await prisma.document.create({
       data: {
         applicationId,
@@ -99,7 +114,19 @@ export class ApplicationService {
     });
   }
 
-  async updateStatus(id: string, status: any, reason?: string) {
+  async updateStatus(id: string, status: any, reason?: string, userId?: string, role?: any) {
+    const roleType = typeof role === 'object' && role !== null ? role.type : role;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    if (isTeamMember && userId) {
+      const app = await prisma.application.findFirst({
+        where: { id, lead: { assignedId: userId } }
+      });
+      if (!app) {
+        throw new Error('Unauthorized access: You do not own this application.');
+      }
+    }
+
     const application = await prisma.application.update({
       where: { id },
       data: { 
@@ -117,6 +144,7 @@ export class ApplicationService {
       const lead = await prisma.lead.findUnique({ where: { id: application.leadId } });
       if (lead) {
         NotificationDispatcher.enqueueFromTrigger({
+          tenantId: application.tenantId,
           trigger: 'APPLICATION_SUBMITTED',
           eventTime: new Date(),
           leadId: lead.id,
@@ -136,6 +164,7 @@ export class ApplicationService {
         await prisma.followUp.create({
           data: {
             leadId: lead.id,
+            tenantId: lead.tenantId,
             assignedId: lead.assignedId,
             notes: `Automated re-engagement after application rejection. Reason: ${reason || 'N/A'}`,
             scheduledAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
@@ -145,6 +174,7 @@ export class ApplicationService {
 
       await prisma.auditLog.create({
         data: {
+          tenantId: application.tenantId,
           action: 'APPLICATION_REJECTED',
           details: { applicationId: id, leadId: application.leadId, reason: reason || 'No reason provided', timestamp: new Date() }
         }
@@ -152,6 +182,7 @@ export class ApplicationService {
 
       // Dispatcher trigger handles professional notification to lead
       NotificationDispatcher.enqueueFromTrigger({
+        tenantId: lead.tenantId,
         trigger: 'APPLICATION_REJECTED',
         eventTime: new Date(),
         leadId: lead.id,
@@ -164,6 +195,7 @@ export class ApplicationService {
       const lead = await prisma.lead.findUnique({ where: { id: application.leadId } });
       if (lead) {
         NotificationDispatcher.enqueueFromTrigger({
+          tenantId: lead.tenantId,
           trigger: 'APPLICATION_VERIFIED',
           eventTime: new Date(),
           leadId: lead.id,
@@ -177,11 +209,21 @@ export class ApplicationService {
     return application;
   }
 
-  async getAllApplications() {
+  async getAllApplications(tenantId?: string, userId?: string, role?: any) {
+    const roleType = typeof role === 'object' && role !== null ? role.type : role;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    const where: any = {};
+    if (tenantId) where.tenantId = tenantId;
+    if (isTeamMember && userId) {
+      where.lead = { assignedId: userId };
+    }
+
     return await prisma.application.findMany({
+      where,
       include: {
         lead: true,
-        program: true,
+        catalog: true,
         documents: true,
         admission: true,
       },
@@ -205,7 +247,19 @@ export class ApplicationService {
     };
   }
 
-  async confirmAdmission(applicationId: string) {
+  async confirmAdmission(applicationId: string, userId?: string, role?: any) {
+    const roleType = typeof role === 'object' && role !== null ? role.type : role;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    if (isTeamMember && userId) {
+      const app = await prisma.application.findFirst({
+        where: { id: applicationId, lead: { assignedId: userId } }
+      });
+      if (!app) {
+        throw new Error('Unauthorized access: You do not own this application.');
+      }
+    }
+
     const application = await prisma.application.findUnique({
       where: { id: applicationId },
       include: { lead: true }
@@ -225,11 +279,11 @@ export class ApplicationService {
       data: {
         applicationId: application.id,
         enrollmentId,
-        programId: application.programId,
+        catalogId: application.catalogId,
         tenantId: application.tenantId,
       },
       include: {
-        program: true
+        catalog: true
       }
     });
 
@@ -237,7 +291,7 @@ export class ApplicationService {
     await prisma.fee.create({
       data: {
         admissionId: admission.id,
-        amount: admission.program.baseFee || 5000, // Fallback if not set
+        amount: (admission as any).catalog.baseFee || 5000, // Fallback if not set
         status: 'PENDING',
         tenantId: application.tenantId,
       }
@@ -250,40 +304,52 @@ export class ApplicationService {
 
     // Dispatcher trigger handles professional notification to student
     NotificationDispatcher.enqueueFromTrigger({
+      tenantId: application.tenantId,
       trigger: 'ADMISSION_CONFIRMED',
       eventTime: new Date(),
       leadId: application.leadId,
       contactInfo: application.lead.email || application.lead.phone,
-      payload: { name: application.lead.name, enrollmentId, programName: admission.program.name },
+      payload: { name: application.lead.name, enrollmentId, programName: (admission as any).catalog.name },
     }).catch(() => {});
 
     // F1: Notify Finance team (In-App alert)
     const financeUsers = await prisma.user.findMany({
-      where: { role: { type: 'FINANCE' } }
+      where: {
+        tenantId: application.tenantId,
+        role: {
+          OR: [
+            { type: 'ADMIN' },
+            { name: { equals: 'Finance', mode: 'insensitive' } },
+            { name: { contains: 'Finance', mode: 'insensitive' } }
+          ]
+        }
+      }
     });
 
     for (const user of financeUsers) {
       NotificationDispatcher.enqueueFromTrigger({
+        tenantId: application.tenantId,
         trigger: 'ADMISSION_CONFIRMED',
         eventTime: new Date(),
         leadId: application.leadId,
         recipientId: user.id,
-        payload: { leadName: application.lead.name, enrollmentId, programName: admission.program.name },
+        payload: { leadName: application.lead.name, enrollmentId, programName: (admission as any).catalog.name },
       }).catch(() => {});
     }
 
     // A3: Notify Admin team (In-App alert)
     const adminUsers = await prisma.user.findMany({
-      where: { role: { type: 'ADMIN' } }
+      where: { tenantId: application.tenantId, role: { type: 'ADMIN' } }
     });
 
     for (const user of adminUsers) {
       NotificationDispatcher.enqueueFromTrigger({
+        tenantId: application.tenantId,
         trigger: 'ADMISSION_CONFIRMED',
         eventTime: new Date(),
         leadId: application.leadId,
         recipientId: user.id,
-        payload: { leadName: application.lead.name, enrollmentId, programName: admission.program.name },
+        payload: { leadName: application.lead.name, enrollmentId, programName: (admission as any).catalog.name },
       }).catch(() => {});
     }
 
@@ -291,12 +357,24 @@ export class ApplicationService {
 
   }
 
-  async getAdmissionLetter(applicationId: string) {
+  async getAdmissionLetter(applicationId: string, userId?: string, role?: any) {
+    const roleType = typeof role === 'object' && role !== null ? role.type : role;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    if (isTeamMember && userId) {
+      const app = await prisma.application.findFirst({
+        where: { id: applicationId, lead: { assignedId: userId } }
+      });
+      if (!app) {
+        throw new Error('Unauthorized access: You do not own this application.');
+      }
+    }
+
     const application = await prisma.application.findUnique({
       where: { id: applicationId },
       include: { 
         lead: true, 
-        program: true,
+        catalog: true,
         admission: true 
       }
     });
@@ -307,7 +385,7 @@ export class ApplicationService {
 
     const pdfUrl = await DocumentGeneratorService.generateAdmissionLetter({
       studentName: application.lead.name,
-      programName: application.program.name,
+      programName: (application as any).catalog.name,
       enrollmentId: application.admission.enrollmentId
     });
 
@@ -326,7 +404,7 @@ export class ApplicationService {
             location: true,
           }
         },
-        program: {
+        catalog: {
           select: {
             name: true,
             description: true,

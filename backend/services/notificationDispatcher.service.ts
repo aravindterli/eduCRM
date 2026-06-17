@@ -119,18 +119,111 @@ class NotificationDispatcherService {
     return CommunicationService.sendWhatsApp(n.tenantId, phone, body, n.leadId ?? undefined);
   }
 
-  private async sendInternal(n: any, _payload: Record<string, any>) {
+  private async sendInternal(n: any, payload: Record<string, any>) {
     const userId = n.recipientId;
     const tenantId = n.tenantId;
     if (!userId) return { success: false, error: 'No recipientId for internal notification' };
+
+    let title = n.subject;
+    let message = n.body;
+
+    if (!title || !message) {
+      const defaults = this.getDefaultContent(n.trigger, payload);
+      title = title || defaults.subject;
+      message = message || defaults.body;
+    }
+
     await NotificationService.create(tenantId, {
       userId,
-      title: n.subject || 'Notification',
-      message: n.body || 'You have a new notification.',
+      title,
+      message,
       type: n.trigger,
       leadId: n.leadId ?? undefined,
     });
     return { success: true };
+  }
+
+  private getDefaultContent(trigger: string, payload: Record<string, any>): { subject: string; body: string } {
+    switch (trigger) {
+      case 'LEAD_CREATED':
+        return {
+          subject: '🆕 New Lead Created',
+          body: `Lead: ${payload.name || 'Lead'} from ${payload.leadSource || 'Unknown source'}`
+        };
+      case 'LEAD_ASSIGNED':
+        return {
+          subject: '🚀 New Lead Assigned',
+          body: `New lead: ${payload.name || 'Lead'} has been assigned to ${payload.staffName || 'you'}`
+        };
+      case 'FOLLOW_UP_CREATED':
+      case 'COUNSELING_SCHEDULED':
+        return {
+          subject: '📅 Upcoming Counseling Session',
+          body: `Follow-up with ${payload.leadName || payload.name || 'Lead'} scheduled at ${payload.scheduledAt}`
+        };
+      case 'FOLLOW_UP_OVERDUE':
+        return {
+          subject: '⚠️ Follow-up OVERDUE',
+          body: `Missed call with ${payload.leadName || 'Lead'}. Please follow up ASAP!`
+        };
+      case 'APPLICATION_STARTED':
+        return {
+          subject: '📝 Application Started',
+          body: `Application started for ${payload.name || 'Student'}`
+        };
+      case 'APPLICATION_SUBMITTED':
+        return {
+          subject: '📩 Application Submitted',
+          body: `Application submitted for ${payload.name || 'Student'}`
+        };
+      case 'APPLICATION_VERIFIED':
+        return {
+          subject: '✅ Application Verified',
+          body: `Application verified for ${payload.name || 'Student'}`
+        };
+      case 'APPLICATION_REJECTED':
+        return {
+          subject: '❌ Application Rejected',
+          body: `Application rejected for ${payload.name || 'Student'}. Reason: ${payload.reason || 'N/A'}`
+        };
+      case 'ADMISSION_CONFIRMED':
+        return {
+          subject: '🎓 New Admission Confirmed',
+          body: `Student ${payload.leadName || 'Student'} confirmed for ${payload.programName || 'Program'}. Enrollment ID: ${payload.enrollmentId || 'N/A'}`
+        };
+      case 'FEE_PAYMENT_RECEIVED':
+      case 'PAYMENT_RECEIVED':
+        return {
+          subject: '💸 Payment Received',
+          body: `Payment of ₹${payload.amount || '0'} received for ${payload.purpose || 'Tuition'}. Transaction ID: ${payload.transactionId || 'N/A'}`
+        };
+      case 'FEE_DUE_REMINDER':
+        return {
+          subject: '💰 Fee Due Reminder',
+          body: `Friendly reminder: Fee of ₹${payload.amount || '0'} is due soon.`
+        };
+      case 'DAILY_SUMMARY_TELECALLER':
+      case 'DAILY_SUMMARY_COUNSELOR':
+        return {
+          subject: `📋 Daily Summary - ${payload.date || ''}`,
+          body: `Hi ${payload.name || ''}, you have ${payload.count || 0} follow-ups scheduled for today.`
+        };
+      case 'WEEKLY_FINANCE_REPORT':
+        return {
+          subject: '📊 Weekly Finance Summary',
+          body: `Total collections this week: ₹${payload.amount || 0}. Week: ${payload.week || ''}`
+        };
+      case 'SYSTEM_BACKUP':
+        return {
+          subject: '💾 System Backup Complete',
+          body: 'The daily database backup has been successfully completed.'
+        };
+      default:
+        return {
+          subject: 'Notification',
+          body: payload.message || 'You have a new notification.'
+        };
+    }
   }
 
   // ─── TEMPLATE RENDERER ────────────────────────────────────────────────────

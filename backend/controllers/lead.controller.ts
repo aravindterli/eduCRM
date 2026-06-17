@@ -8,7 +8,7 @@ import path from 'path';
 import fs from 'fs';
 import axios from 'axios';
 import TenantService from '../services/tenant.service';
-import ConnectorCredentials from '../utils/connectorCredentials';
+import ConnectorCredentials, { getTwilioEnv, getMetaVerifyTokenEnv } from '../utils/connectorCredentials';
 import { ConnectorNotConfiguredError } from '../utils/connectorError';
 
 export const getLeadFormStructure = async (req: any, res: Response) => {
@@ -47,7 +47,7 @@ export const createPublicLead = async (req: Request, res: Response) => {
 
 export const getLeads = async (req: any, res: Response) => {
   try {
-    const { page, limit, stage, assignedId, tag, sortBy, sortOrder, name, email } = req.query;
+    const { page, limit, stage, assignedId, tag, sortBy, sortOrder, name, email, interestedCatalogId } = req.query;
     const result = await LeadService.getAllLeads(req.tenantId, {
       page,
       limit,
@@ -57,7 +57,8 @@ export const getLeads = async (req: any, res: Response) => {
       sortBy,
       sortOrder,
       name,
-      email
+      email,
+      interestedCatalogId
     }, req.user);
     res.json(result);
   } catch (error: any) {
@@ -154,22 +155,69 @@ export const sendLeadTemplate = async (req: any, res: Response) => {
     });
     if (!template) return res.status(404).json({ message: 'Template not found' });
 
-    // Personalize template
-    const messageContent = template.content.replace(/\${name}/g, lead.name);
+    // Personalize template with full set of variables
+    const variables: Record<string, string> = {
+      name: lead.name || '',
+      email: lead.email || '',
+      phone: lead.phone || '',
+      location: lead.location || '',
+      leadSource: lead.leadSource || '',
+      programName: (lead as any).catalog?.name || 'N/A',
+      program: (lead as any).catalog?.name || 'N/A',
+      date: new Date().toLocaleDateString(),
+    };
 
+    const formatText = (text: string) => {
+      if (!text) return '';
+      return text
+        .replace(/\${(\w+)}/g, (match, key) => variables[key] !== undefined ? variables[key] : match)
+        .replace(/{{(\w+)}}/g, (match, key) => variables[key] !== undefined ? variables[key] : match);
+    };
+
+    const messageContent = formatText(template.content);
+
+    let result;
     if (template.channel === 'WHATSAPP') {
       if (!lead.phone) return res.status(400).json({ message: 'Lead has no phone number' });
-      await CommunicationService.sendWhatsApp(req.tenantId, lead.phone, messageContent, lead.id, undefined, template.name);
+      result = await CommunicationService.sendWhatsApp(req.tenantId, lead.phone, messageContent, lead.id, undefined, template.name, template.id);
     } else if (template.channel === 'SMS') {
       if (!lead.phone) return res.status(400).json({ message: 'Lead has no phone number' });
-      await CommunicationService.sendSMS(req.tenantId, lead.phone, messageContent, lead.id);
+      result = await CommunicationService.sendSMS(req.tenantId, lead.phone, messageContent, lead.id, template.id);
     } else if (template.channel === 'EMAIL') {
       if (!lead.email) return res.status(400).json({ message: 'Lead has no email' });
-      await CommunicationService.sendEmail(req.tenantId, lead.email, template.name, { name: lead.name, messageContent }, lead.id);
+      result = await CommunicationService.sendEmail(req.tenantId, lead.email, template.name, variables, lead.id, template.id);
+    }
+
+    if (result && !result.success) {
+      if (result.connectorError) {
+        return res.status(422).json({
+          code: 'CONNECTOR_NOT_CONFIGURED',
+          connector: result.connector,
+          message: result.error
+        });
+      }
+      return res.status(500).json({ message: result.error });
+    }
+
+    // Increment template usage count on successful send
+    try {
+      await prisma.messageTemplate.update({
+        where: { id: template.id },
+        data: { usageCount: { increment: 1 } }
+      });
+    } catch (err: any) {
+      console.error('Failed to increment template usage count:', err.message);
     }
 
     res.json({ success: true, message: 'Message queued for dispatch' });
   } catch (error: any) {
+    if (error instanceof ConnectorNotConfiguredError) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: error.connector,
+        message: error.message
+      });
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -186,24 +234,278 @@ export const bulkSendWhatsApp = async (req: any, res: Response) => {
     });
 
     const results = [];
+    let hasConnectorError = false;
+    let connectorErrorDetails: any = null;
+
     for (const lead of leads) {
       if (!lead.phone) {
         results.push({ leadId: lead.id, name: lead.name, success: false, error: 'No phone number' });
         continue;
       }
 
-      const personalizedMessage = message ? message.replace(/\${name}/g, lead.name) : '';
+      const variables: Record<string, string> = {
+        name: lead.name || '',
+        email: lead.email || '',
+        phone: lead.phone || '',
+        location: lead.location || '',
+        leadSource: lead.leadSource || '',
+        programName: (lead as any).catalog?.name || 'N/A',
+        program: (lead as any).catalog?.name || 'N/A',
+        date: new Date().toLocaleDateString(),
+      };
+      const formatText = (text: string) => {
+        if (!text) return '';
+        return text
+          .replace(/\${(\w+)}/g, (match, key) => variables[key] !== undefined ? variables[key] : match)
+          .replace(/{{(\w+)}}/g, (match, key) => variables[key] !== undefined ? variables[key] : match);
+      };
+
+      const personalizedMessage = message ? formatText(message) : '';
 
       try {
-        await CommunicationService.sendWhatsApp(req.tenantId, lead.phone, personalizedMessage, lead.id, imageUrl, templateName);
-        results.push({ leadId: lead.id, name: lead.name, success: true });
+        const result = await CommunicationService.sendWhatsApp(req.tenantId, lead.phone, personalizedMessage, lead.id, imageUrl, templateName);
+        if (result.success) {
+          results.push({ leadId: lead.id, name: lead.name, success: true });
+        } else {
+          results.push({ 
+            leadId: lead.id, 
+            name: lead.name, 
+            success: false, 
+            error: result.error,
+            connectorError: result.connectorError,
+            connector: result.connector
+          });
+          if (result.connectorError) {
+            hasConnectorError = true;
+            connectorErrorDetails = result;
+          }
+        }
       } catch (error: any) {
         results.push({ leadId: lead.id, name: lead.name, success: false, error: error.message });
       }
     }
 
+    if (hasConnectorError && results.every(r => !r.success)) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: connectorErrorDetails.connector,
+        message: connectorErrorDetails.error
+      });
+    }
+
+    if (templateName) {
+      const successfulCount = results.filter(r => r.success).length;
+      if (successfulCount > 0) {
+        try {
+          await prisma.messageTemplate.updateMany({
+            where: { tenantId: req.tenantId, name: templateName },
+            data: { usageCount: { increment: successfulCount } }
+          });
+        } catch (err: any) {
+          console.error('Failed to increment bulk template usage count:', err.message);
+        }
+      }
+    }
+
     res.json({ success: true, results });
   } catch (error: any) {
+    if (error instanceof ConnectorNotConfiguredError) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: error.connector,
+        message: error.message
+      });
+    }
+    res.status(500).json({ message: error.message });
+  }
+};
+
+export const bulkSendLeadCommunication = async (req: any, res: Response) => {
+  try {
+    const { leadIds, channel, subject, message, imageUrl, templateName, cc, bcc, attachments } = req.body;
+    if (!leadIds || !Array.isArray(leadIds) || leadIds.length === 0 || !channel || !message) {
+      return res.status(400).json({ message: 'Lead IDs, channel, and message are required' });
+    }
+
+    if (channel === 'EMAIL' && !subject) {
+      return res.status(400).json({ message: 'Subject is required for Email' });
+    }
+
+    const leads = await prisma.lead.findMany({
+      where: { id: { in: leadIds }, tenantId: req.tenantId }
+    });
+
+    const results = [];
+    let hasConnectorError = false;
+    let connectorErrorDetails: any = null;
+
+    // Check connector credentials first to raise error if not configured
+    try {
+      if (channel === 'EMAIL') {
+        await ConnectorCredentials.getSmtp(req.tenantId);
+      } else if (channel === 'SMS') {
+        await ConnectorCredentials.getTwilio(req.tenantId);
+      } else if (channel === 'WHATSAPP') {
+        await ConnectorCredentials.getMeta(req.tenantId);
+      }
+    } catch (error: any) {
+      if (error instanceof ConnectorNotConfiguredError) {
+        return res.status(422).json({
+          code: 'CONNECTOR_NOT_CONFIGURED',
+          connector: error.connector,
+          message: error.message
+        });
+      }
+      return res.status(500).json({ message: error.message });
+    }
+
+    for (const lead of leads) {
+      // Helper function to dynamically personalize strings
+      const personalize = (text: string) => {
+        if (!text) return '';
+        const variables: Record<string, string> = {
+          name: lead.name || '',
+          email: lead.email || '',
+          phone: lead.phone || '',
+          location: lead.location || '',
+          leadSource: lead.leadSource || '',
+          programName: (lead as any).catalog?.name || 'N/A',
+          program: (lead as any).catalog?.name || 'N/A',
+          date: new Date().toLocaleDateString(),
+        };
+        return text
+          .replace(/\${(\w+)}/g, (match, key) => variables[key] !== undefined ? variables[key] : match)
+          .replace(/{{(\w+)}}/g, (match, key) => variables[key] !== undefined ? variables[key] : match);
+      };
+
+      if (channel === 'EMAIL') {
+        if (!lead.email) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: 'No email address' });
+          continue;
+        }
+        const personalizedSubject = personalize(subject);
+        const personalizedMessage = personalize(message);
+
+        try {
+          const result = await CommunicationService.sendCustomEmail(
+            req.tenantId,
+            lead.email,
+            personalizedSubject,
+            personalizedMessage,
+            lead.id,
+            attachments,
+            cc,
+            bcc
+          );
+          if (result.success) {
+            results.push({ leadId: lead.id, name: lead.name, success: true });
+          } else {
+            results.push({ 
+              leadId: lead.id, 
+              name: lead.name, 
+              success: false, 
+              error: result.error, 
+              connectorError: result.connectorError, 
+              connector: result.connector 
+            });
+            if (result.connectorError) {
+              hasConnectorError = true;
+              connectorErrorDetails = result;
+            }
+          }
+        } catch (err: any) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: err.message });
+        }
+      } else if (channel === 'SMS') {
+        if (!lead.phone) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: 'No phone number' });
+          continue;
+        }
+        const personalizedMessage = personalize(message);
+
+        try {
+          const result = await CommunicationService.sendSMS(req.tenantId, lead.phone, personalizedMessage, lead.id);
+          if (result.success) {
+            results.push({ leadId: lead.id, name: lead.name, success: true });
+          } else {
+            results.push({ 
+              leadId: lead.id, 
+              name: lead.name, 
+              success: false, 
+              error: result.error, 
+              connectorError: result.connectorError, 
+              connector: result.connector 
+            });
+            if (result.connectorError) {
+              hasConnectorError = true;
+              connectorErrorDetails = result;
+            }
+          }
+        } catch (err: any) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: err.message });
+        }
+      } else if (channel === 'WHATSAPP') {
+        if (!lead.phone) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: 'No phone number' });
+          continue;
+        }
+        const personalizedMessage = personalize(message);
+
+        try {
+          const result = await CommunicationService.sendWhatsApp(req.tenantId, lead.phone, personalizedMessage, lead.id, imageUrl, templateName);
+          if (result.success) {
+            results.push({ leadId: lead.id, name: lead.name, success: true });
+          } else {
+            results.push({ 
+              leadId: lead.id, 
+              name: lead.name, 
+              success: false, 
+              error: result.error, 
+              connectorError: result.connectorError, 
+              connector: result.connector 
+            });
+            if (result.connectorError) {
+              hasConnectorError = true;
+              connectorErrorDetails = result;
+            }
+          }
+        } catch (err: any) {
+          results.push({ leadId: lead.id, name: lead.name, success: false, error: err.message });
+        }
+      }
+    }
+
+    if (hasConnectorError && results.every(r => !r.success)) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: connectorErrorDetails.connector,
+        message: connectorErrorDetails.error
+      });
+    }
+
+    if (templateName) {
+      const successfulCount = results.filter(r => r.success).length;
+      if (successfulCount > 0) {
+        try {
+          await prisma.messageTemplate.updateMany({
+            where: { tenantId: req.tenantId, name: templateName },
+            data: { usageCount: { increment: successfulCount } }
+          });
+        } catch (err: any) {
+          console.error('Failed to increment bulk template usage count:', err.message);
+        }
+      }
+    }
+
+    res.json({ success: true, results });
+  } catch (error: any) {
+    if (error instanceof ConnectorNotConfiguredError) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: error.connector,
+        message: error.message
+      });
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -257,6 +559,43 @@ export const uploadWhatsAppMedia = async (req: Request, res: Response) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// Email Attachment Upload Configuration
+const emailAttachmentDir = path.join(__dirname, '../../uploads/attachments');
+if (!fs.existsSync(emailAttachmentDir)) {
+  fs.mkdirSync(emailAttachmentDir, { recursive: true });
+}
+
+const emailAttachmentStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, emailAttachmentDir);
+  },
+  filename: (req, file, cb) => {
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, 'att-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+export const emailAttachmentUpload = multer({
+  storage: emailAttachmentStorage,
+  limits: { fileSize: 25 * 1024 * 1024 } // 25MB limit
+});
+
+export const uploadEmailAttachment = async (req: Request, res: Response) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'No file uploaded' });
+    }
+    res.status(201).json({
+      success: true,
+      filename: req.file.originalname,
+      filenameInStorage: req.file.filename
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 export const reactivateLead = async (req: any, res: Response) => {
   try {
     const lead = await LeadService.reactivateLead(req.tenantId, req.params.id, req.user.id);
@@ -268,14 +607,20 @@ export const reactivateLead = async (req: any, res: Response) => {
 
 export const googleAdsWebhook = async (req: Request, res: Response) => {
   try {
-    const { user_column_data, google_key, tenantId } = req.body;
+    const { user_column_data, google_key } = req.body;
+    let tenantIdStr = (req.query.tenantId || req.body.tenantId) as string;
+
+    if (!tenantIdStr) {
+      const firstTenant = await prisma.tenant.findFirst();
+      tenantIdStr = firstTenant?.id || '';
+    }
 
     // 1. Security check — verify against tenant-specific key if tenantId provided, else global env
     let expectedKey = process.env.GOOGLE_ADS_WEBHOOK_KEY || '';
-    if (tenantId) {
+    if (tenantIdStr) {
       try {
-        const creds = await ConnectorCredentials.getGoogleAds(tenantId);
-        expectedKey = creds.webhookKey;
+        const creds = await ConnectorCredentials.getGoogleAds(tenantIdStr);
+        expectedKey = creds.webhookKey || expectedKey;
       } catch (_) { /* fall back to env key */ }
     }
 
@@ -284,25 +629,46 @@ export const googleAdsWebhook = async (req: Request, res: Response) => {
     }
 
     // 2. Parse data
+    const userColumnData = Array.isArray(user_column_data) ? user_column_data : [];
     const leadData: any = {
       leadSource: 'Google Ads'
     };
 
-    user_column_data.forEach((field: any) => {
-      if (field.column_id === 'FULL_NAME') leadData.name = field.string_value;
-      if (field.column_id === 'PHONE_NUMBER') leadData.phone = field.string_value;
-      if (field.column_id === 'EMAIL') leadData.email = field.string_value;
-      if (field.column_id === 'CITY' || field.column_id === 'POSTAL_CODE') leadData.location = field.string_value;
-      if (field.column_id === 'QUALIFICATION') leadData.qualification = field.string_value;
+    let firstName = '';
+    let lastName = '';
+
+    userColumnData.forEach((field: any) => {
+      if (!field || !field.column_id) return;
+      const colId = field.column_id;
+      const val = field.string_value;
+
+      if (colId === 'FULL_NAME') leadData.name = val;
+      else if (colId === 'FIRST_NAME') firstName = val;
+      else if (colId === 'LAST_NAME') lastName = val;
+      else if (colId === 'PHONE_NUMBER' || colId === 'WORK_PHONE') leadData.phone = val;
+      else if (colId === 'EMAIL' || colId === 'WORK_EMAIL') leadData.email = val;
+      else if (colId === 'CITY') leadData.location = val;
+      else if (colId === 'POSTAL_CODE' && !leadData.location) leadData.location = val;
+      else if (colId === 'QUALIFICATION') leadData.qualification = val;
     });
 
-    if (!leadData.phone || !leadData.name) {
-      return res.status(400).json({ message: 'Missing required fields' });
+    if (!leadData.name && (firstName || lastName)) {
+      leadData.name = [firstName, lastName].filter(Boolean).join(' ');
     }
 
-    // 3. Auto-link to the latest active Google Ads campaign
+    const isTest = !!req.body.is_test;
+    if (isTest) {
+      leadData.name = leadData.name ? `${leadData.name} [Test Lead]` : 'Google Ads Test Lead';
+    }
+
+    // Sane fallbacks to guarantee database validation does not fail
+    if (!leadData.name) leadData.name = 'Google Ads Lead';
+    if (!leadData.phone) leadData.phone = '+910000000000';
+
+    // 3. Auto-link to the latest active Google Ads campaign within the current tenant only
     const campaign = await prisma.campaign.findFirst({
       where: {
+        tenantId: tenantIdStr,
         source: { contains: 'Google', mode: 'insensitive' },
         OR: [
           { endDate: null },
@@ -313,10 +679,24 @@ export const googleAdsWebhook = async (req: Request, res: Response) => {
     });
     if (campaign) leadData.campaignId = campaign.id;
 
-    // 4. Process lead
-    const lead = await LeadService.handlePublicApplication(leadData);
+    // Save metadata in additionalData
+    leadData.additionalData = {
+      googleAds: {
+        leadId: req.body.lead_id,
+        campaignId: req.body.campaign_id,
+        adGroupId: req.body.adgroup_id,
+        creativeId: req.body.creative_id,
+        formId: req.body.form_id,
+        gclId: req.body.gcl_id,
+        isTest: isTest,
+        apiVersion: req.body.api_version
+      }
+    };
 
-    res.status(201).json({ success: true, lead_id: lead.lead.id, campaign: campaign?.name || null });
+    // 4. Process lead under the correct tenantId
+    const lead = await LeadService.handlePublicApplication(tenantIdStr, leadData);
+
+    res.status(200).json({ success: true, lead_id: lead.lead.id, campaign: campaign?.name || null });
   } catch (error: any) {
     console.error('Google Ads Webhook Error:', error);
     res.status(500).json({ message: 'Internal Server Error' });
@@ -337,7 +717,7 @@ export const metaWebhook = async (req: Request, res: Response) => {
     const token = req.query['hub.verify_token'];
     const challenge = req.query['hub.challenge'];
 
-    if (mode === 'subscribe' && token === process.env.META_VERIFY_TOKEN) {
+    if (mode === 'subscribe' && token === getMetaVerifyTokenEnv()) {
       return res.status(200).send(challenge);
     } else {
       return res.sendStatus(403);
@@ -349,23 +729,37 @@ export const metaWebhook = async (req: Request, res: Response) => {
     const entries = req.body.entry;
     if (!entries) return res.sendStatus(400);
 
+    const tenantIdStr = (req.query.tenantId || req.body.tenantId) as string;
+
     for (const entry of entries) {
-      for (const change of entry.changes) {
-        if (change.field === 'leadgen') {
-          const leadgenId = change.value.leadgen_id;
+      for (const change of (entry.changes || [])) {
+        if (change.field !== 'leadgen') continue;
 
-          // Fetch full lead data from Meta Graph API
-          const fbData = await MetaService.fetchLeadData(leadgenId);
+        const leadgenId = change.value?.leadgen_id;
+        const pageId    = change.value?.page_id;
 
-          // Process and save lead
-          await MetaService.processLead(fbData);
+        console.log(`[MetaWebhook] Processing leadgen_id=${leadgenId}, page_id=${pageId}`);
+
+        // Fetch full lead data from Meta Graph API using the Page Access Token.
+        // NOTE: The token stored as accessToken in tenant config must have the
+        // permissions: leads_retrieval, pages_manage_metadata, pages_read_engagement.
+        // If you see an OAuthException here, the Page Access Token is missing those scopes.
+        try {
+          const fbData = await MetaService.fetchLeadData(leadgenId, tenantIdStr);
+          console.log('[MetaWebhook] Fetched lead data from Meta:', JSON.stringify(fbData));
+          await MetaService.processLead(fbData, tenantIdStr);
+        } catch (fetchError: any) {
+          // Log the exact Meta API error so the user can identify which permission is missing
+          const metaError = fetchError.message || String(fetchError);
+          console.error(`[MetaWebhook] Failed to fetch lead ${leadgenId} from Graph API:`, metaError);
+          // Still acknowledge receipt to Meta so it does not keep retrying
         }
       }
     }
 
     res.status(200).json({ success: true });
   } catch (error: any) {
-    console.error('Meta Webhook Error:', error.response?.data || error.message);
+    console.error('[MetaWebhook] Error:', error.response?.data || error.message);
     res.status(500).json({ message: 'Internal Server Error' });
   }
 };
@@ -477,10 +871,23 @@ export const sendLeadMessage = async (req: any, res: Response) => {
 
     if (result.success) {
       res.json({ success: true, message: 'Message sent' });
+    } else if (result.connectorError) {
+      res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: result.connector,
+        message: result.error
+      });
     } else {
       res.status(500).json({ success: false, error: result.error });
     }
   } catch (error: any) {
+    if (error instanceof ConnectorNotConfiguredError) {
+      return res.status(422).json({
+        code: 'CONNECTOR_NOT_CONFIGURED',
+        connector: error.connector,
+        message: error.message
+      });
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -572,18 +979,21 @@ export const handleTwilioVoice = async (req: any, res: Response) => {
   const userId = req.body.UserId;
 
   if (to) {
-    // Resolve caller ID from tenant config
-    let callerPhoneNumber = process.env.TWILIO_PHONE_NUMBER || '';
+    // Use tenant config first, fall back to system .env for webhook context
+    let callerPhoneNumber = '';
     try {
       if (req.tenantId) {
         const creds = await ConnectorCredentials.getTwilio(req.tenantId);
         callerPhoneNumber = creds.phoneNumber;
       }
-    } catch (_) { /* fall back to env */ }
+    } catch (_) {
+      // Webhook context: fall back to system .env
+      callerPhoneNumber = getTwilioEnv().phoneNumber;
+    }
 
     const dial = response.dial({ callerId: callerPhoneNumber });
     dial.number({
-      statusCallbackEvent: 'answered completed',
+      statusCallbackEvent: ['answered', 'completed'],
       statusCallback: `${process.env.BACKEND_URL}/api/v1/leads/twilio/status?userId=${userId}`,
       statusCallbackMethod: 'POST'
     }, to);

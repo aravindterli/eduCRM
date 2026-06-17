@@ -8,8 +8,8 @@ async function test() {
 
   const users = [
     { email: 'admin@test.com', label: 'Admin', testRoute: '/programs', expected: 200 },
-    { email: 'counselor@test.com', label: 'Counselor', testRoute: '/programs', expected: 403 },
-    { email: 'counselor@test.com', label: 'Counselor', testRoute: '/leads', expected: 200 },
+    { email: 'telecaller@test.com', label: 'Counselor', testRoute: '/programs', expected: 403 },
+    { email: 'telecaller@test.com', label: 'Counselor', testRoute: '/leads', expected: 200 },
     { email: 'marketing@test.com', label: 'Marketing', testRoute: '/finance/stats', expected: 403 }
   ];
 

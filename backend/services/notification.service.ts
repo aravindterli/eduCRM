@@ -2,7 +2,7 @@ import prisma from '../config/prisma';
 import { emitToUser } from '../src/config/socket';
 
 class NotificationService {
-  async create(tenantId: string, data: {
+  async create(tenantId: string | null | undefined, data: {
     userId: string;
     title: string;
     message: string;
@@ -11,10 +11,21 @@ class NotificationService {
     leadId?: string;
     scheduledAt?: Date;
   }) {
+    let resolvedTenantId = tenantId;
+    if (!resolvedTenantId) {
+      const user = await prisma.user.findUnique({ where: { id: data.userId } });
+      resolvedTenantId = user?.tenantId;
+    }
+
+    if (!resolvedTenantId) {
+      console.warn(`[NotificationService] Cannot create notification for user ${data.userId} because tenantId is null`);
+      return null;
+    }
+
     const notification = await prisma.notification.create({
       data: {
         ...data,
-        tenantId,
+        tenantId: resolvedTenantId,
         isRead: false
       }
     });
@@ -25,37 +36,57 @@ class NotificationService {
     return notification;
   }
 
-  async getByUser(tenantId: string, userId: string, limit = 50) {
+  async getByUser(tenantId: string | null | undefined, userId: string, limit = 50) {
+    const where: any = { userId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return prisma.notification.findMany({
-      where: { userId, tenantId },
+      where,
       orderBy: { createdAt: 'desc' },
       take: limit
     });
   }
 
-  async markAsRead(tenantId: string, id: string) {
-    return prisma.notification.update({
-      where: { id, tenantId },
-      data: { isRead: true }
-    });
-  }
-
-  async markAllRead(tenantId: string, userId: string) {
+  async markAsRead(tenantId: string | null | undefined, id: string) {
+    const where: any = { id };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return prisma.notification.updateMany({
-      where: { userId, tenantId, isRead: false },
+      where,
       data: { isRead: true }
     });
   }
 
-  async delete(tenantId: string, id: string) {
-    return prisma.notification.delete({
-      where: { id, tenantId }
+  async markAllRead(tenantId: string | null | undefined, userId: string) {
+    const where: any = { userId, isRead: false };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    return prisma.notification.updateMany({
+      where,
+      data: { isRead: true }
     });
   }
 
-  async clearAll(tenantId: string, userId: string) {
+  async delete(tenantId: string | null | undefined, id: string) {
+    const where: any = { id };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
     return prisma.notification.deleteMany({
-      where: { userId, tenantId }
+      where
+    });
+  }
+
+  async clearAll(tenantId: string | null | undefined, userId: string) {
+    const where: any = { userId };
+    if (tenantId) {
+      where.tenantId = tenantId;
+    }
+    return prisma.notification.deleteMany({
+      where
     });
   }
 }

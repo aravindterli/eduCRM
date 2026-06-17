@@ -1,9 +1,12 @@
 import { Request, Response } from 'express';
 import prisma from '../config/prisma';
-import ConnectorCredentials, { invalidateConnectorCache } from '../utils/connectorCredentials';
+import ConnectorCredentials, { invalidateConnectorCache, getTwilioEnv, getSmtpEnv } from '../utils/connectorCredentials';
 
 export const getTenantConfig = async (req: any, res: Response) => {
   try {
+    if (!req.tenantId) {
+      return res.status(404).json({ message: 'Tenant not found' });
+    }
     const tenant = await prisma.tenant.findUnique({
       where: { id: req.tenantId },
       select: { config: true }
@@ -30,6 +33,10 @@ export const updateTenantConfig = async (req: any, res: Response) => {
 
     if (!config) {
       return res.status(400).json({ message: 'Config is required' });
+    }
+
+    if (!req.tenantId) {
+      return res.status(400).json({ message: 'Tenant ID is required' });
     }
 
     // Merge with existing config to avoid overwriting everything
@@ -60,7 +67,10 @@ export const updateTenantConfig = async (req: any, res: Response) => {
 const redactConfig = (config: any) => {
   const redacted = JSON.parse(JSON.stringify(config)); // Deep clone
   
-  const sensitiveKeys = ['authToken', 'apiSecret', 'whatsappToken', 'keySecret', 'pass', 'accessToken', 'appSecret'];
+  const sensitiveKeys = [
+    'authToken', 'apiSecret', 'whatsappToken', 'keySecret', 'pass', 'accessToken', 'appSecret',
+    'secretKey', 'apiKey', 'verifyToken', 'clientSecret', 'bearerToken', 'apiSecretKey', 'authKey'
+  ];
   
   const traverseAndRedact = (obj: any) => {
     for (const key in obj) {
@@ -117,6 +127,9 @@ export const getConnectorDefinitionsForTenant = async (req: Request, res: Respon
  */
 export const getConnectorStatus = async (req: any, res: Response) => {
   try {
+    if (!req.tenantId) {
+      return res.json({ connectors: {} });
+    }
     const statusMap = await ConnectorCredentials.getStatusMap(req.tenantId);
     res.json({ connectors: statusMap });
   } catch (error: any) {
@@ -129,7 +142,14 @@ export const testConnector = async (req: any, res: Response) => {
     const { type, config } = req.body;
     
     if (type === 'Twilio') {
-      const { accountSid, authToken } = config;
+      let accountSid = config.accountSid;
+      let authToken = config.authToken;
+
+      if (config.useSystemDetails === true || config.useSystemDetails === 'true') {
+        const env = getTwilioEnv();
+        accountSid = env.accountSid;
+        authToken = env.authToken;
+      }
       
       if (!accountSid || !authToken) {
         return res.status(400).json({ message: 'Account SID and Auth Token are required for Twilio.' });
@@ -161,7 +181,21 @@ export const testConnector = async (req: any, res: Response) => {
     }
 
     if (type === 'SMTP') {
-      const { host, port, user, pass, secure } = config;
+      let host = config.host;
+      let port = config.port;
+      let user = config.user;
+      let pass = config.pass;
+      let secure = config.secure;
+
+      if (config.useSystemDetails === true || config.useSystemDetails === 'true') {
+        const env = getSmtpEnv();
+        host = env.host;
+        port = env.port;
+        user = env.user;
+        pass = env.pass;
+        secure = env.secure;
+      }
+
       if (!host || !port || !user || !pass) {
         return res.status(400).json({ message: 'Host, Port, User, and Pass are required for SMTP.' });
       }
@@ -192,6 +226,32 @@ export const testConnector = async (req: any, res: Response) => {
         return res.json({ success: true, message: 'Razorpay credentials verified successfully!' });
       } catch (error: any) {
         return res.status(400).json({ message: `Razorpay verification failed: ${error.message}` });
+      }
+    }
+
+    if (type === 'GoogleAds' || type === 'googleads') {
+      const webhookKey = config?.webhookKey;
+      if (!webhookKey) {
+        return res.status(400).json({ message: 'Webhook Key is required for Google Ads.' });
+      }
+      return res.json({ success: true, message: 'Google Ads webhook key is configured and valid!' });
+    }
+
+    if (type === 'MetaLeads' || type === 'metaLeads' || type === 'metaleads') {
+      const { accessToken, pageId } = config || {};
+      if (!accessToken || !pageId) {
+        return res.status(400).json({ message: 'Page Access Token and Facebook Page ID are required.' });
+      }
+      const axios = require('axios');
+      try {
+        const response = await axios.get(`https://graph.facebook.com/v19.0/${pageId}`, {
+          params: { access_token: accessToken }
+        });
+        const pageName = response.data?.name || 'Facebook Page';
+        return res.json({ success: true, message: `Meta Leads credentials verified successfully for page "${pageName}"!` });
+      } catch (error: any) {
+        const errMsg = error.response?.data?.error?.message || error.message;
+        return res.status(400).json({ message: `Meta Leads verification failed: ${errMsg}` });
       }
     }
     

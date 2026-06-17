@@ -8,7 +8,7 @@ async function main() {
       id: 'Twilio',
       name: 'Twilio',
       category: 'Communication',
-      logo: 'MessageSquare',
+      logo: 'Phone',
       fields: [
         { name: 'accountSid', label: 'Account SID', placeholder: 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX', isSensitive: false },
         { name: 'authToken', label: 'Auth Token', placeholder: 'Auth Token', isSensitive: true },
@@ -17,16 +17,16 @@ async function main() {
       ],
       instructions: [
         "Go to [Twilio Console](https://www.twilio.com/console) and log in or sign up.",
-        "On the dashboard, find the Account Info section.",
-        "Copy the Account SID and Auth Token.",
-        "To get a phone number, navigate to Phone Numbers > Manage > Active Numbers."
+        "On the dashboard, copy your Account SID and Auth Token.",
+        "To get a phone number, navigate to Phone Numbers > Manage > Active Numbers.",
+        "Optional: Setup a TwiML App for browser call features and copy its SID."
       ]
     },
     {
       id: 'Meta',
       name: 'Meta (WhatsApp)',
       category: 'Communication',
-      logo: 'Globe',
+      logo: 'MessageSquare',
       fields: [
         { name: 'whatsappToken', label: 'WhatsApp Access Token', placeholder: 'EAAG...', isSensitive: true },
         { name: 'phoneNumberId', label: 'Phone Number ID', placeholder: '102...', isSensitive: false },
@@ -34,10 +34,10 @@ async function main() {
       ],
       instructions: [
         "Visit [Meta for Developers](https://developers.facebook.com/) and log in.",
-        "Click on My Apps and create a new app.",
-        "In the app dashboard, find and add the WhatsApp product.",
-        "Go to WhatsApp > Getting Started on the left sidebar.",
-        "Here you will find your Phone Number ID and WhatsApp Business Account ID."
+        "Click on My Apps and create a new App (type Business/Other).",
+        "Add the WhatsApp product to your app.",
+        "Go to WhatsApp > Getting Started to find your Phone Number ID and WABA ID.",
+        "Generate a permanent system user token for WhatsApp Access Token."
       ]
     },
     {
@@ -51,12 +51,29 @@ async function main() {
         { name: 'user', label: 'Username', placeholder: 'user@example.com', isSensitive: false },
         { name: 'pass', label: 'Password', placeholder: 'Password', isSensitive: true },
         { name: 'from', label: 'From Email', placeholder: 'noreply@example.com', isSensitive: false },
-        { name: 'secure', label: 'Use Secure Connection (SSL/TLS)', placeholder: '', isSensitive: false }
+        { name: 'secure', label: 'Use Secure Connection (SSL/TLS)', placeholder: 'true/false', isSensitive: false }
       ],
       instructions: [
-        "For Gmail: Enable 2-Step Verification, generate an App Password, and use it as the password.",
-        "For Outlook: Ensure SMTP AUTH is enabled.",
-        "Set Host, Port (usually 587), and From Email."
+        "For Gmail: Enable 2-step verification, generate an App Password under Security settings, and use it as your SMTP Password.",
+        "For Outlook/Office 365: Make sure SMTP AUTH is enabled for the mailbox.",
+        "Fill host, port (587 or 465), secure, and authenticated username and pass."
+      ]
+    },
+    {
+      id: 'SendGrid',
+      name: 'SendGrid Email',
+      category: 'Communication',
+      logo: 'Mail',
+      fields: [
+        { name: 'apiKey', label: 'API Key', placeholder: 'SG....', isSensitive: true },
+        { name: 'fromEmail', label: 'From Email Address', placeholder: 'sender@yourdomain.com', isSensitive: false },
+        { name: 'fromName', label: 'Sender Display Name', placeholder: 'CentraCRM Notifications', isSensitive: false }
+      ],
+      instructions: [
+        "Log in to your [SendGrid Dashboard](https://app.sendgrid.com/).",
+        "Navigate to Settings > API Keys and click Create API Key.",
+        "Assign Full Access permissions, generate the key, and copy it.",
+        "Ensure Single Sender Verification or Domain Authentication is completed under Settings > Sender Authentication."
       ]
     },
     {
@@ -70,14 +87,48 @@ async function main() {
       ],
       instructions: [
         "Log in to your [Razorpay Dashboard](https://dashboard.razorpay.com/).",
-        "Go to Settings > API Keys.",
-        "Click Generate Live Key.",
-        "Copy the Key ID and Key Secret."
+        "Go to Settings > API Keys in the left navigation.",
+        "Click Generate Key (Test or Live).",
+        "Copy the generated Key ID and Key Secret."
+      ]
+    },
+    {
+      id: 'Stripe',
+      name: 'Stripe Payments',
+      category: 'Payment',
+      logo: 'CreditCard',
+      fields: [
+        { name: 'publishableKey', label: 'Publishable Key', placeholder: 'pk_live_...', isSensitive: false },
+        { name: 'secretKey', label: 'Secret Key', placeholder: 'sk_live_...', isSensitive: true },
+        { name: 'webhookSecret', label: 'Webhook Signing Secret', placeholder: 'whsec_...', isSensitive: true }
+      ],
+      instructions: [
+        "Log in to your [Stripe Dashboard](https://dashboard.stripe.com/).",
+        "Navigate to developers > API keys.",
+        "Copy the Publishable key and Secret key.",
+        "To sync payments, set up a webhook under Developers > Webhooks, subscribe to checkout.session.completed, and copy the Signing Secret."
+      ]
+    },
+    {
+      id: 'PayPal',
+      name: 'PayPal Payments',
+      category: 'Payment',
+      logo: 'CreditCard',
+      fields: [
+        { name: 'clientId', label: 'Client ID', placeholder: 'Ac...', isSensitive: false },
+        { name: 'clientSecret', label: 'Client Secret', placeholder: 'Client Secret', isSensitive: true },
+        { name: 'environment', label: 'Environment (sandbox/live)', placeholder: 'live', isSensitive: false }
+      ],
+      instructions: [
+        "Log in to the [PayPal Developer Portal](https://developer.paypal.com/).",
+        "Under Apps & Credentials, select Live or Sandbox, and click Create App.",
+        "Copy your Client ID and Client Secret.",
+        "Set Environment to either sandbox or live depending on your integration state."
       ]
     },
     {
       id: 'MSG91',
-      name: 'MSG91',
+      name: 'MSG91 SMS',
       category: 'Communication',
       logo: 'MessageSquare',
       fields: [
@@ -85,40 +136,141 @@ async function main() {
         { name: 'senderId', label: 'Sender ID', placeholder: 'ABCDEF', isSensitive: false }
       ],
       instructions: [
-        "Log in to [MSG91](https://msg91.com/).",
-        "Find your Auth Key in the dashboard.",
-        "Create a Sender ID to send SMS."
+        "Log in to your [MSG91 Dashboard](https://msg91.com/).",
+        "Generate a new Auth Key under the API section.",
+        "Submit and obtain an approved Sender ID for transactional SMS."
       ]
     },
     {
       id: 'MetaLeads',
-      name: 'Meta (Leads)',
+      name: 'Meta Ads (Facebook/Instagram Lead Gen)',
       category: 'Lead Source',
       logo: 'Globe',
       fields: [
-        { name: 'verifyToken', label: 'Verify Token', placeholder: 'Verify Token', isSensitive: false },
-        { name: 'accessToken', label: 'Access Token', placeholder: 'Access Token', isSensitive: true },
-        { name: 'pageId', label: 'Page ID', placeholder: 'Page ID', isSensitive: false },
-        { name: 'appSecret', label: 'App Secret', placeholder: 'App Secret', isSensitive: true }
+        { name: 'verifyToken', label: 'Verify Token (Webhook validation)', placeholder: 'AnyRandomStringHere', isSensitive: false },
+        { name: 'accessToken', label: 'Permanent Page Access Token', placeholder: 'EAAG...', isSensitive: true },
+        { name: 'pageId', label: 'Facebook Page ID', placeholder: '109XXXXXXXX', isSensitive: false },
+        { name: 'appSecret', label: 'Meta App Secret', placeholder: 'App Secret', isSensitive: true }
       ],
       instructions: [
-        "Set up a webhook in Meta App dashboard.",
-        "Provide a Verify Token to verify the webhook.",
-        "Provide a Page Access Token and Page ID."
+        "Register a Business App on [Meta for Developers](https://developers.facebook.com/).",
+        "Add Webhooks product, select Page, and subscribe to leadgen topic.",
+        "Set Webhook URL to https://your-server.com/api/v1/meta-webhook and enter Verify Token.",
+        "Generate a long-lived/permanent Page Access Token via Graph Explorer or System Users.",
+        "Retrieve Page ID from Facebook Page settings."
       ]
     },
     {
       id: 'GoogleAds',
-      name: 'Google Ads',
+      name: 'Google Ads Lead Forms',
       category: 'Lead Source',
       logo: 'Globe',
       fields: [
-        { name: 'webhookKey', label: 'Webhook Key', placeholder: 'Webhook Key', isSensitive: false }
+        { name: 'webhookKey', label: 'Google Webhook Key / Passkey', placeholder: 'SecretWebhookPasskey', isSensitive: false }
       ],
       instructions: [
-        "Set up a lead form extension in Google Ads.",
-        "Add a webhook URL pointing to your system.",
-        "Provide a Webhook Key to authenticate requests."
+        "Create a Lead Form extension within Google Ads Campaign Manager.",
+        "Configure Webhook settings and set URL to https://your-server.com/api/v1/google-webhook.",
+        "Set Key/Passkey to a secure random string and configure it here to authorize incoming leads."
+      ]
+    },
+    {
+      id: 'LinkedIn',
+      name: 'LinkedIn Lead Gen Forms',
+      category: 'Lead Source',
+      logo: 'Globe',
+      fields: [
+        { name: 'accessToken', label: 'OAuth 2.0 Access Token', placeholder: 'AQA...', isSensitive: true },
+        { name: 'organizationId', label: 'LinkedIn Organization ID', placeholder: 'urn:li:organization:XXXX', isSensitive: false }
+      ],
+      instructions: [
+        "Go to the [LinkedIn Developer Portal](https://developer.linkedin.com/).",
+        "Create an App, request access to the Lead Sync API product.",
+        "Configure OAuth 2.0 redirect URL and request accessToken via LinkedIn authorization flow.",
+        "Retrieve Organization ID from your LinkedIn Business Page URL."
+      ]
+    },
+    {
+      id: 'TikTok',
+      name: 'TikTok Ads Lead Gen',
+      category: 'Lead Source',
+      logo: 'Globe',
+      fields: [
+        { name: 'accessToken', label: 'TikTok Marketing API Access Token', placeholder: 'Access Token', isSensitive: true },
+        { name: 'advertiserId', label: 'TikTok Advertiser ID', placeholder: '702XXXXXXXX', isSensitive: false }
+      ],
+      instructions: [
+        "Register a Developer Account on [TikTok Ads Developer Platform](https://ads.tiktok.com/marketing_api/homepage).",
+        "Create an App, obtain Lead Generation approvals, and generate your OAuth Access Token.",
+        "Copy your Advertiser ID from TikTok Ads Manager."
+      ]
+    },
+    {
+      id: 'Twitter',
+      name: 'X (Twitter) Ads Lead Gen',
+      category: 'Lead Source',
+      logo: 'Globe',
+      fields: [
+        { name: 'verifyToken', label: 'Verify Token', placeholder: 'Verify Token', isSensitive: false },
+        { name: 'bearerToken', label: 'Bearer Token', placeholder: 'Bearer Token', isSensitive: true },
+        { name: 'apiKey', label: 'API Key', placeholder: 'API Key', isSensitive: false },
+        { name: 'apiSecretKey', label: 'API Secret Key', placeholder: 'API Secret Key', isSensitive: true }
+      ],
+      instructions: [
+        "Go to the [X (Twitter) Developer Portal](https://developer.x.com/).",
+        "Create a Project and standalone App under Developer Settings.",
+        "Generate API Keys, Client Secret, and Bearer Token.",
+        "Define your Webhook endpoint and set Verify Token to match verification webhook queries."
+      ]
+    },
+    {
+      id: 'Zoom',
+      name: 'Zoom Webinars & Meetings',
+      category: 'Communication',
+      logo: 'Calendar',
+      fields: [
+        { name: 'accountId', label: 'Zoom Account ID', placeholder: 'AccountId', isSensitive: false },
+        { name: 'clientId', label: 'Zoom Client ID', placeholder: 'ClientId', isSensitive: false },
+        { name: 'clientSecret', label: 'Zoom Client Secret', placeholder: 'Client Secret', isSensitive: true }
+      ],
+      instructions: [
+        "Register on the [Zoom App Marketplace](https://marketplace.zoom.us/).",
+        "Click Develop > Build App and choose Server-to-Server OAuth.",
+        "Name your app, generate credentials, and copy your Account ID, Client ID, and Client Secret.",
+        "Navigate to Scopes and enable webinar:write and meeting:write permissions."
+      ]
+    },
+    {
+      id: 'GoogleCalendar',
+      name: 'Google Calendar Sync',
+      category: 'Calendar',
+      logo: 'Calendar',
+      fields: [
+        { name: 'clientId', label: 'Google Client ID', placeholder: 'client-id.apps.googleusercontent.com', isSensitive: false },
+        { name: 'clientSecret', label: 'Google Client Secret', placeholder: 'Client Secret', isSensitive: true },
+        { name: 'redirectUri', label: 'Authorized Redirect URI', placeholder: 'https://your-server.com/api/v1/auth/google/callback', isSensitive: false }
+      ],
+      instructions: [
+        "Open the [Google Cloud Console](https://console.cloud.google.com/).",
+        "Create a project, search for Google Calendar API, and enable it.",
+        "Go to APIs & Services > Credentials, configure Consent Screen, and click Create Credentials > OAuth client ID.",
+        "Set Application Type to Web application, add authorized redirect URIs, and copy Client ID and Client Secret."
+      ]
+    },
+    {
+      id: 'OpenAI',
+      name: 'OpenAI (AI Lead Agent)',
+      category: 'AI',
+      logo: 'Zap',
+      fields: [
+        { name: 'apiKey', label: 'OpenAI API Key', placeholder: 'sk-proj-...', isSensitive: true },
+        { name: 'assistantId', label: 'Assistant ID (Optional)', placeholder: 'asst_...', isSensitive: false },
+        { name: 'model', label: 'Model Name (e.g. gpt-4o)', placeholder: 'gpt-4o-mini', isSensitive: false }
+      ],
+      instructions: [
+        "Visit [OpenAI Platform API Keys](https://platform.openai.com/api-keys).",
+        "Create a new Secret Key and copy it here.",
+        "Optional: Navigate to Assistants tab, build an agent customized with your business brochures/instructions, and copy its Assistant ID."
       ]
     }
   ];

@@ -57,7 +57,7 @@ export class MarketingService {
     }
 
     const leads = await this.resolveAudience(tenantId, campaign.audienceFilters || {});
-    
+
     if (leads.length === 0) {
       await (prisma as any).marketingCampaign.update({
         where: { id: campaignId },

@@ -69,12 +69,10 @@ export const register = async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Tenant ID is required' });
     }
 
-    const role = await prisma.role.findUnique({
+    const role = await prisma.role.findFirst({
       where: {
-        tenantId_type: {
-          tenantId: targetTenantId,
-          type: roleType
-        }
+        tenantId: targetTenantId,
+        type: roleType
       }
     });
 
@@ -144,6 +142,7 @@ export const getUsers = async (req: Request, res: Response) => {
       name: user.name,
       email: user.email,
       role: user.role.type,
+      roleName: user.role.name,
       createdAt: user.createdAt
     }));
 
@@ -183,7 +182,7 @@ export const updateProfile = async (req: any, res: Response) => {
       email: updatedUser.email,
       role: updatedUser.role.type,
       tenantId: updatedUser.tenantId,
-      sector: updatedUser.tenant.sector,
+      sector: updatedUser.tenant?.sector || 'GENERIC',
       theme: updatedUser.theme,
       accent: updatedUser.accent,
     });
@@ -421,3 +420,84 @@ export const resendInvitation = async (req: any, res: Response) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+export const googleAuthRedirect = async (req: Request, res: Response) => {
+  const tenantId = req.query.tenantId as string;
+  if (!tenantId) {
+    return res.status(400).json({ message: 'tenantId is required' });
+  }
+
+  try {
+    const creds = await ConnectorCredentials.getGoogleCalendar(tenantId);
+    if (!creds.clientId || !creds.redirectUri) {
+      return res.status(400).json({ message: 'Google Client ID and Redirect URI must be configured first.' });
+    }
+
+    const redirectUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(creds.clientId)}&redirect_uri=${encodeURIComponent(creds.redirectUri)}&response_type=code&scope=https://www.googleapis.com/auth/calendar&state=${encodeURIComponent(tenantId)}&access_type=offline&prompt=consent`;
+    
+    res.redirect(redirectUrl);
+  } catch (error: any) {
+    res.status(400).json({ message: `Google Auth redirection failed: ${error.message}` });
+  }
+};
+
+export const googleAuthCallback = async (req: Request, res: Response) => {
+  const { code, state: tenantId } = req.query;
+
+  if (!code || !tenantId) {
+    return res.status(400).json({ message: 'Missing Authorization Code or state/tenantId' });
+  }
+
+  try {
+    const creds = await ConnectorCredentials.getGoogleCalendar(tenantId as string);
+    const axios = require('axios');
+
+    // Exchange auth code for tokens
+    const response = await axios.post('https://oauth2.googleapis.com/token', {
+      code,
+      client_id: creds.clientId,
+      client_secret: creds.clientSecret,
+      redirect_uri: creds.redirectUri,
+      grant_type: 'authorization_code'
+    });
+
+    const { access_token, refresh_token, expires_in } = response.data;
+
+    // Save tokens in tenant's config
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId as string },
+      select: { config: true }
+    });
+
+    const existingConfig = (tenant?.config as any) || {};
+    const updatedConfig = {
+      ...existingConfig,
+      googlecalendar: {
+        ...existingConfig.googlecalendar,
+        ...existingConfig.googleCalendar,
+        ...creds,
+        accessToken: access_token,
+        refreshToken: refresh_token || existingConfig.googlecalendar?.refreshToken || existingConfig.googleCalendar?.refreshToken,
+        expiresAt: Date.now() + expires_in * 1000
+      }
+    };
+
+    await prisma.tenant.update({
+      where: { id: tenantId as string },
+      data: { config: updatedConfig }
+    });
+
+    // Invalidate cached config
+    const { invalidateConnectorCache } = require('../utils/connectorCredentials');
+    invalidateConnectorCache(tenantId as string);
+
+    // Redirect to frontend settings page with success indicator
+    const frontendUrl = process.env.CORS_ORIGIN || 'http://localhost:3000';
+    res.redirect(`${frontendUrl}/settings?connector=GoogleCalendar&success=true`);
+  } catch (error: any) {
+    console.error('Google Calendar OAuth Callback Error:', error.response?.data || error.message);
+    const frontendUrl = process.env.CORS_ORIGIN || 'http://localhost:3000';
+    res.redirect(`${frontendUrl}/settings?connector=GoogleCalendar&error=${encodeURIComponent(error.message)}`);
+  }
+};
+

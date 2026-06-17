@@ -5,13 +5,14 @@ import { Plug, Save, Check, AlertTriangle, Shield, Globe, MessageSquare, Phone, 
 
 export function ConnectorsManagement() {
   const [config, setConfig] = React.useState<any>({
-    twilio: { accountSid: '', authToken: '', phoneNumber: '', twimlAppSid: '' },
+    twilio: { accountSid: '', authToken: '', phoneNumber: '', twimlAppSid: '', useSystemDetails: false },
     meta: { whatsappToken: '', phoneNumberId: '', wabaId: '' },
-    smtp: { host: '', port: '', user: '', pass: '', from: '', secure: false },
+    smtp: { host: '', port: '', user: '', pass: '', from: '', secure: false, useSystemDetails: false },
     razorpay: { keyId: '', keySecret: '' },
     msg91: { authKey: '', senderId: '' },
     metaLeads: { verifyToken: '', accessToken: '', pageId: '', appSecret: '' },
-    googleAds: { webhookKey: '' }
+    googleAds: { webhookKey: '' },
+    googlecalendar: { clientId: '', clientSecret: '', redirectUri: '' }
   });
   const [tenantId, setTenantId] = React.useState('');
   const [loading, setLoading] = React.useState(true);
@@ -24,6 +25,13 @@ export function ConnectorsManagement() {
   const [testing, setTesting] = React.useState(false);
 
   const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+
+  const getConnectorConfigKey = (connectorId: string) => {
+    if (connectorId === 'GoogleAds') return 'googleAds';
+    if (connectorId === 'GoogleCalendar') return 'googlecalendar';
+    if (connectorId === 'MetaLeads') return 'metaLeads';
+    return connectorId.toLowerCase();
+  };
 
   React.useEffect(() => {
     fetchConfig();
@@ -44,7 +52,7 @@ export function ConnectorsManagement() {
         },
         body: JSON.stringify({
           type: selectedConnector,
-          config: config[selectedConnector.toLowerCase()]
+          config: config[getConnectorConfigKey(selectedConnector)]
         })
       });
       
@@ -88,13 +96,14 @@ export function ConnectorsManagement() {
       if (res.ok) {
         const data = await res.json();
         setConfig({
-          twilio: { ...config.twilio, ...data.config.twilio },
+          twilio: { useSystemDetails: false, ...config.twilio, ...data.config.twilio },
           meta: { ...config.meta, ...data.config.meta },
-          smtp: { ...config.smtp, ...data.config.smtp },
+          smtp: { secure: false, useSystemDetails: false, ...config.smtp, ...data.config.smtp },
           razorpay: { ...config.razorpay, ...data.config.razorpay },
           msg91: { ...config.msg91, ...data.config.msg91 },
           metaLeads: { ...config.metaLeads, ...data.config.metaLeads },
-          googleAds: { ...config.googleAds, ...data.config.googleAds }
+          googleAds: { ...config.googleAds, ...data.config.googleAds },
+          googlecalendar: { ...config.googlecalendar, ...data.config.googlecalendar, ...data.config.googleCalendar }
         });
         setTenantId(data.tenantId);
       }
@@ -138,16 +147,79 @@ export function ConnectorsManagement() {
   };
 
   const isConfigured = (id: string) => {
+    const key = getConnectorConfigKey(id);
+    const connConfig = config[key] || {};
     switch (id) {
-      case 'Twilio': return !!config.twilio?.accountSid;
+      case 'Twilio': return !!config.twilio?.accountSid || !!config.twilio?.useSystemDetails;
       case 'Meta': return !!config.meta?.whatsappToken;
-      case 'SMTP': return !!config.smtp?.host;
+      case 'SMTP': return !!config.smtp?.host || !!config.smtp?.useSystemDetails;
       case 'Razorpay': return !!config.razorpay?.keyId;
       case 'MSG91': return !!config.msg91?.authKey;
       case 'MetaLeads': return !!config.metaLeads?.accessToken;
       case 'GoogleAds': return !!config.googleAds?.webhookKey;
-      default: return false;
+      default: {
+        const def = connectorDefinitions.find(d => d.id === id);
+        if (def && Array.isArray(def.fields)) {
+          return def.fields.some((f: any) => !!connConfig[f.name]);
+        }
+        return false;
+      }
     }
+  };
+
+  const renderWebhooksAndCallbacks = () => {
+    if (!selectedConnector) return null;
+
+    const urls: { label: string; url: string }[] = [];
+
+    if (selectedConnector === 'Twilio') {
+      urls.push(
+        { label: 'Voice Webhook', url: `${backendUrl}/leads/twilio/voice?tenantId=${tenantId}` },
+        { label: 'Status Callback', url: `${backendUrl}/leads/twilio/status?tenantId=${tenantId}` }
+      );
+    } else if (selectedConnector === 'Meta') {
+      urls.push({ label: 'WhatsApp Webhook', url: `${backendUrl}/whatsapp/webhook?tenantId=${tenantId}` });
+    } else if (selectedConnector === 'GoogleCalendar') {
+      urls.push({ label: 'Authorized Redirect Callback URI', url: `${backendUrl.replace('/api/v1', '')}/api/v1/auth/google/callback` });
+    } else if (selectedConnector === 'GoogleAds') {
+      urls.push({ label: 'Lead Ingestion Webhook', url: `${backendUrl}/leads/webhook/google-ads?tenantId=${tenantId}` });
+    } else if (selectedConnector === 'MetaLeads') {
+      urls.push({ label: 'Leads Webhook URL', url: `${backendUrl}/leads/webhook/meta?tenantId=${tenantId}` });
+    } else if (selectedConnector === 'Razorpay') {
+      urls.push({ label: 'Payments Webhook URL', url: `${backendUrl}/finance/webhook` });
+    } else if (selectedConnector === 'Stripe') {
+      urls.push({ label: 'Payments Webhook URL', url: `${backendUrl}/finance/webhook/stripe?tenantId=${tenantId}` });
+    } else if (selectedConnector === 'PayPal') {
+      urls.push({ label: 'Payments Webhook URL', url: `${backendUrl}/finance/webhook/paypal?tenantId=${tenantId}` });
+    } else if (selectedConnector === 'Zoom') {
+      urls.push({ label: 'Webinar Events Webhook', url: `${backendUrl}/webinars/zoom/webhook?tenantId=${tenantId}` });
+    }
+
+    if (urls.length === 0) return null;
+
+    return (
+      <div className="space-y-3.5 p-4 bg-[#F9F7F4] rounded-[12px] border border-black/6">
+        <h4 className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Webhook / Callback Details</h4>
+        <div className="space-y-2">
+          {urls.map((u, i) => (
+            <div key={i}>
+              <label className="text-[11px] font-bold text-[#777]">{u.label}</label>
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  type="text"
+                  readOnly
+                  value={u.url}
+                  className="w-full bg-white border border-black/8 rounded-[8px] px-3 py-2 text-xs outline-none text-[#555] font-mono select-all"
+                />
+                <button type="button" onClick={() => copyToClipboard(u.url)} className="p-2 hover:bg-black/5 rounded-[8px] text-[#1A1A1A]">
+                  <Copy size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   const parseMarkdownLinks = (text: string) => {
@@ -269,85 +341,64 @@ export function ConnectorsManagement() {
               <span>Sensitive fields will be masked with asterisks after saving.</span>
             </div>
 
-            {/* Webhook URLs (Read Only) */}
-            {selectedConnector === 'Twilio' && (
-              <div className="space-y-3.5 p-4 bg-[#F9F7F4] rounded-[12px] border border-black/6">
-                <h4 className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Your Webhook URLs</h4>
-                <div className="space-y-2">
-                  <div>
-                    <label className="text-[11px] font-bold text-[#777]">Voice Webhook</label>
-                    <div className="flex items-center gap-2 mt-1">
-                      <input
-                        type="text"
-                        readOnly
-                        value={`${backendUrl}/leads/twilio/voice?tenantId=${tenantId}`}
-                        className="w-full bg-white border border-black/8 rounded-[8px] px-3 py-2 text-xs outline-none text-[#555] font-mono"
-                      />
-                      <button type="button" onClick={() => copyToClipboard(`${backendUrl}/leads/twilio/voice?tenantId=${tenantId}`)} className="p-2 hover:bg-black/5 rounded-[8px] text-[#1A1A1A]">
-                        <Copy size={15} />
-                      </button>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-bold text-[#777]">Status Callback</label>
-                    <div className="flex items-center gap-2 mt-1">
-                      <input
-                        type="text"
-                        readOnly
-                        value={`${backendUrl}/leads/twilio/status?tenantId=${tenantId}`}
-                        className="w-full bg-white border border-black/8 rounded-[8px] px-3 py-2 text-xs outline-none text-[#555] font-mono"
-                      />
-                      <button type="button" onClick={() => copyToClipboard(`${backendUrl}/leads/twilio/status?tenantId=${tenantId}`)} className="p-2 hover:bg-black/5 rounded-[8px] text-[#1A1A1A]">
-                        <Copy size={15} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Meta Webhook */}
-            {selectedConnector === 'Meta' && (
-              <div className="space-y-3.5 p-4 bg-[#F9F7F4] rounded-[12px] border border-black/6">
-                <h4 className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Your Webhook URL</h4>
-                <div>
-                  <label className="text-[11px] font-bold text-[#777]">WhatsApp Webhook</label>
-                  <div className="flex items-center gap-2 mt-1">
-                    <input
-                      type="text"
-                      readOnly
-                      value={`${backendUrl}/whatsapp/webhook?tenantId=${tenantId}`}
-                      className="w-full bg-white border border-black/8 rounded-[8px] px-3 py-2 text-xs outline-none text-[#555] font-mono"
-                    />
-                    <button type="button" onClick={() => copyToClipboard(`${backendUrl}/whatsapp/webhook?tenantId=${tenantId}`)} className="p-2 hover:bg-black/5 rounded-[8px] text-[#1A1A1A]">
-                      <Copy size={15} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* Webhook & Callback URLs Display */}
+            {renderWebhooksAndCallbacks()}
 
             {selectedConnector && (
               connectorDefinitions.find(d => d.id === selectedConnector) ? (
                 <div className="space-y-4">
-                  {connectorDefinitions.find(d => d.id === selectedConnector)?.fields.map((field: any) => (
-                    <div key={field.name} className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">{field.label}</label>
+                  {/* Shared system credentials checkbox */}
+                  {(selectedConnector === 'SMTP' || selectedConnector === 'Twilio') && (
+                    <div className="p-4 bg-amber-50/50 border border-amber-100/80 rounded-[12px] flex items-center gap-3">
                       <input
-                        type={field.isSensitive ? 'password' : 'text'}
-                        value={config[selectedConnector.toLowerCase()]?.[field.name] || ''}
-                        onChange={(e) => setConfig({
-                          ...config,
-                          [selectedConnector.toLowerCase()]: {
-                            ...config[selectedConnector.toLowerCase()],
-                            [field.name]: e.target.value
-                          }
-                        })}
-                        className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all text-[#1A1A1A] placeholder:text-[#BBB]"
-                        placeholder={field.placeholder}
+                        type="checkbox"
+                        id={`useSystemDetails-${selectedConnector}`}
+                        checked={config[getConnectorConfigKey(selectedConnector)]?.useSystemDetails || false}
+                        onChange={(e) => {
+                          const isChecked = e.target.checked;
+                          setConfig({
+                            ...config,
+                            [getConnectorConfigKey(selectedConnector)]: {
+                              ...config[getConnectorConfigKey(selectedConnector)],
+                              useSystemDetails: isChecked
+                            }
+                          });
+                        }}
+                        className="rounded-[4px] border-black/20 text-[#1A1A1A] focus:ring-0 focus:ring-offset-0 cursor-pointer w-4 h-4"
                       />
+                      <div className="flex flex-col">
+                        <label htmlFor={`useSystemDetails-${selectedConnector}`} className="text-xs font-bold text-[#1A1A1A] select-none cursor-pointer">
+                          Use Shared System Credentials (Charges Apply)
+                        </label>
+                        <span className="text-[10px] text-slate-500 mt-0.5">Use system default details for communication. Usage charges will be billed.</span>
+                      </div>
                     </div>
-                  ))}
+                  )}
+
+                  {connectorDefinitions.find(d => d.id === selectedConnector)?.fields.map((field: any) => {
+                    const isDisabled = (selectedConnector === 'SMTP' || selectedConnector === 'Twilio') && config[getConnectorConfigKey(selectedConnector)]?.useSystemDetails;
+                    return (
+                      <div key={field.name} className="space-y-1">
+                        <label className={`text-[10px] font-bold uppercase tracking-wider ${isDisabled ? 'text-[#AAA]' : 'text-[#888]'}`}>{field.label}</label>
+                        <input
+                          type={field.isSensitive ? 'password' : 'text'}
+                          disabled={isDisabled}
+                          value={isDisabled ? '' : (config[getConnectorConfigKey(selectedConnector)]?.[field.name] || '')}
+                          onChange={(e) => setConfig({
+                            ...config,
+                            [getConnectorConfigKey(selectedConnector)]: {
+                              ...config[getConnectorConfigKey(selectedConnector)],
+                              [field.name]: e.target.value
+                            }
+                          })}
+                          className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                            isDisabled ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                          }`}
+                          placeholder={isDisabled ? 'Using system details' : field.placeholder}
+                        />
+                      </div>
+                    );
+                  })}
                   <div className="flex justify-between items-center mt-4 pt-4 border-t border-black/5">
                     <button
                       type="button"
@@ -364,50 +415,79 @@ export function ConnectorsManagement() {
                   {/* Twilio Fields */}
                   {selectedConnector === 'Twilio' && (
                     <div className="space-y-4">
+                      {/* Checkbox */}
+                      <div className="p-4 bg-amber-50/50 border border-amber-100/80 rounded-[12px] flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          id="useSystemDetails-Twilio-Manual"
+                          checked={config.twilio.useSystemDetails || false}
+                          onChange={(e) => setConfig({ ...config, twilio: { ...config.twilio, useSystemDetails: e.target.checked } })}
+                          className="rounded-[4px] border-black/20 text-[#1A1A1A] focus:ring-0 focus:ring-offset-0 cursor-pointer w-4 h-4"
+                        />
+                        <div className="flex flex-col">
+                          <label htmlFor="useSystemDetails-Twilio-Manual" className="text-xs font-bold text-[#1A1A1A] select-none cursor-pointer">
+                            Use Shared System Credentials (Charges Apply)
+                          </label>
+                          <span className="text-[10px] text-slate-500 mt-0.5">Use system default details for communication. Usage charges will be billed.</span>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Account SID</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.twilio.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>Account SID</label>
                           <input
                             type="text"
-                            value={config.twilio.accountSid}
+                            disabled={config.twilio.useSystemDetails}
+                            value={config.twilio.useSystemDetails ? '' : config.twilio.accountSid}
                             onChange={(e) => setConfig({ ...config, twilio: { ...config.twilio, accountSid: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.twilio.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.twilio.useSystemDetails ? 'Using system details' : 'ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'}
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Auth Token</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.twilio.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>Auth Token</label>
                           <input
                             type="text"
-                            value={config.twilio.authToken}
+                            disabled={config.twilio.useSystemDetails}
+                            value={config.twilio.useSystemDetails ? '' : config.twilio.authToken}
                             onChange={(e) => setConfig({ ...config, twilio: { ...config.twilio, authToken: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder={config.twilio.authToken === '********' ? '********' : 'Auth Token'}
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.twilio.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.twilio.useSystemDetails ? 'Using system details' : (config.twilio.authToken === '********' ? '********' : 'Auth Token')}
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Phone Number</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.twilio.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>Phone Number</label>
                           <input
                             type="text"
-                            value={config.twilio.phoneNumber}
+                            disabled={config.twilio.useSystemDetails}
+                            value={config.twilio.useSystemDetails ? '' : config.twilio.phoneNumber}
                             onChange={(e) => setConfig({ ...config, twilio: { ...config.twilio, phoneNumber: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="+1234567890"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.twilio.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.twilio.useSystemDetails ? 'Using system details' : '+1234567890'}
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">TwiML App SID (Optional)</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.twilio.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>TwiML App SID (Optional)</label>
                           <input
                             type="text"
-                            value={config.twilio.twimlAppSid}
+                            disabled={config.twilio.useSystemDetails}
+                            value={config.twilio.useSystemDetails ? '' : config.twilio.twimlAppSid}
                             onChange={(e) => setConfig({ ...config, twilio: { ...config.twilio, twimlAppSid: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="APXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.twilio.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.twilio.useSystemDetails ? 'Using system details' : 'APXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'}
                           />
                         </div>
                       </div>
@@ -457,73 +537,106 @@ export function ConnectorsManagement() {
                   {/* SMTP Fields */}
                   {selectedConnector === 'SMTP' && (
                     <div className="space-y-4">
+                      {/* Checkbox */}
+                      <div className="p-4 bg-amber-50/50 border border-amber-100/80 rounded-[12px] flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          id="useSystemDetails-SMTP-Manual"
+                          checked={config.smtp.useSystemDetails || false}
+                          onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, useSystemDetails: e.target.checked } })}
+                          className="rounded-[4px] border-black/20 text-[#1A1A1A] focus:ring-0 focus:ring-offset-0 cursor-pointer w-4 h-4"
+                        />
+                        <div className="flex flex-col">
+                          <label htmlFor="useSystemDetails-SMTP-Manual" className="text-xs font-bold text-[#1A1A1A] select-none cursor-pointer">
+                            Use Shared System Credentials (Charges Apply)
+                          </label>
+                          <span className="text-[10px] text-slate-500 mt-0.5">Use system default details for communication. Usage charges will be billed.</span>
+                        </div>
+                      </div>
+
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">SMTP Host</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.smtp.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>SMTP Host</label>
                           <input
                             type="text"
-                            value={config.smtp.host}
+                            disabled={config.smtp.useSystemDetails}
+                            value={config.smtp.useSystemDetails ? '' : config.smtp.host}
                             onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, host: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="smtp.example.com"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.smtp.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.smtp.useSystemDetails ? 'Using system details' : 'smtp.example.com'}
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">SMTP Port</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.smtp.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>SMTP Port</label>
                           <input
                             type="text"
-                            value={config.smtp.port}
+                            disabled={config.smtp.useSystemDetails}
+                            value={config.smtp.useSystemDetails ? '' : config.smtp.port}
                             onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, port: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="587"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.smtp.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.smtp.useSystemDetails ? 'Using system details' : '587'}
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Username</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.smtp.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>Username</label>
                           <input
                             type="text"
-                            value={config.smtp.user}
+                            disabled={config.smtp.useSystemDetails}
+                            value={config.smtp.useSystemDetails ? '' : config.smtp.user}
                             onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, user: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder="user@example.com"
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.smtp.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.smtp.useSystemDetails ? 'Using system details' : 'user@example.com'}
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">Password</label>
+                          <label className={`text-[10px] font-bold uppercase tracking-wider ${config.smtp.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>Password</label>
                           <input
                             type="text"
-                            value={config.smtp.pass}
+                            disabled={config.smtp.useSystemDetails}
+                            value={config.smtp.useSystemDetails ? '' : config.smtp.pass}
                             onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, pass: e.target.value } })}
-                            className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                            placeholder={config.smtp.pass === '********' ? '********' : 'Password'}
+                            className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                              config.smtp.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                            }`}
+                            placeholder={config.smtp.useSystemDetails ? 'Using system details' : (config.smtp.pass === '********' ? '********' : 'Password')}
                           />
                         </div>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-[#888] uppercase tracking-wider">From Email</label>
+                        <label className={`text-[10px] font-bold uppercase tracking-wider ${config.smtp.useSystemDetails ? 'text-[#AAA]' : 'text-[#888]'}`}>From Email</label>
                         <input
                           type="text"
-                          value={config.smtp.from}
+                          disabled={config.smtp.useSystemDetails}
+                          value={config.smtp.useSystemDetails ? '' : config.smtp.from}
                           onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, from: e.target.value } })}
-                          className="w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] text-[#1A1A1A] outline-none focus:border-black/20 focus:ring-2 focus:ring-black/5 transition-all placeholder:text-[#BBB]"
-                          placeholder="noreply@example.com"
+                          className={`w-full bg-[#F9F7F4] border border-black/8 rounded-[8px] px-4 py-2.5 text-[13px] outline-none transition-all placeholder:text-[#BBB] ${
+                            config.smtp.useSystemDetails ? 'opacity-50 cursor-not-allowed text-[#AAA]' : 'text-[#1A1A1A] focus:border-black/20 focus:ring-2 focus:ring-black/5'
+                          }`}
+                          placeholder={config.smtp.useSystemDetails ? 'Using system details' : 'noreply@example.com'}
                         />
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
                         <input
                           type="checkbox"
-                          checked={config.smtp.secure}
+                          disabled={config.smtp.useSystemDetails}
+                          checked={config.smtp.useSystemDetails ? false : config.smtp.secure}
                           onChange={(e) => setConfig({ ...config, smtp: { ...config.smtp, secure: e.target.checked } })}
-                          className="rounded-[4px] border-black/20 text-[#1A1A1A] focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                          className="rounded-[4px] border-black/20 text-[#1A1A1A] focus:ring-0 focus:ring-offset-0 cursor-pointer disabled:opacity-50"
                         />
-                        <label className="text-[11px] font-bold text-[#555] uppercase tracking-wider select-none cursor-pointer">Use Secure Connection (SSL/TLS)</label>
+                        <label className={`text-[11px] font-bold uppercase tracking-wider select-none cursor-pointer ${config.smtp.useSystemDetails ? 'text-[#AAA] cursor-not-allowed' : 'text-[#555]'}`}>Use Secure Connection (SSL/TLS)</label>
                       </div>
                     </div>
                   )}
@@ -649,17 +762,27 @@ export function ConnectorsManagement() {
             )}
 
             {/* Action Buttons */}
-            <div className="flex gap-3 pt-4">
-              <button type="button" onClick={() => setSelectedConnector(null)} className="flex-1 py-2.5 text-sm font-semibold hover:bg-black/5 rounded-[8px] transition-colors text-[#777] hover:text-[#1A1A1A]">
-                Cancel
-              </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 bg-[#1A1A1A] hover:bg-[#333] py-2.5 rounded-[8px] text-sm font-bold shadow-sm transition-all disabled:opacity-50 text-white flex items-center justify-center gap-2"
-              >
-                {saving ? 'Saving...' : <><Save size={15} /> Save Config</>}
-              </button>
+            <div className="flex flex-col sm:flex-row gap-3 pt-4 w-full">
+              {selectedConnector === 'GoogleCalendar' && isConfigured('GoogleCalendar') && (
+                <a
+                  href={`${backendUrl.replace('/api/v1', '')}/api/v1/auth/google?tenantId=${tenantId}`}
+                  className="flex-1 bg-[#4285F4] hover:bg-[#357ae8] py-2.5 rounded-[8px] text-xs font-bold transition-all text-white flex items-center justify-center gap-2 shadow-sm"
+                >
+                  Connect Google Calendar
+                </a>
+              )}
+              <div className="flex flex-1 gap-3">
+                <button type="button" onClick={() => setSelectedConnector(null)} className="flex-1 py-2.5 text-sm font-semibold hover:bg-black/5 rounded-[8px] transition-colors text-[#777] hover:text-[#1A1A1A]">
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="flex-1 bg-[#1A1A1A] hover:bg-[#333] py-2.5 rounded-[8px] text-sm font-bold shadow-sm transition-all disabled:opacity-50 text-white flex items-center justify-center gap-2"
+                >
+                  {saving ? 'Saving...' : <><Save size={15} /> Save Config</>}
+                </button>
+              </div>
             </div>
           </div>
         </div>

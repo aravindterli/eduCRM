@@ -12,7 +12,7 @@ import applicationRoutes from '../routes/application.routes';
 import webinarRoutes from '../routes/webinar.routes';
 import reportRoutes from '../routes/report.routes';
 import financeRoutes from '../routes/finance.routes';
-import programRoutes from '../routes/program.routes';
+import catalogRoutes from '../routes/catalog.routes';
 import lmsRoutes from '../routes/lms.routes';
 import documentRoutes from '../routes/document.routes';
 import templateRoutes from '../routes/template.routes';
@@ -22,6 +22,7 @@ import notificationRuleRoutes from '../routes/notificationRule.routes';
 import superadminRoutes from '../routes/superadmin.routes';
 import tenantRoutes from '../routes/tenant.routes';
 import marketingRoutes from '../routes/marketing.routes';
+import chatRoutes from '../routes/chat.routes';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger';
 
@@ -38,8 +39,10 @@ const PORT = process.env.PORT || 5000;
 const allowedOrigins = [
   'https://crm.thefoundrys.com',
   'https://thefoundrys.com',
+  'http://localhost:3000',
   'http://localhost:3002',
-  'http://localhost:5000'
+  'http://localhost:5000',
+  'http://192.168.1.113:3000'
 ];
 
 app.use(cors({
@@ -83,7 +86,8 @@ app.use('/api/v1/applications', applicationRoutes);
 app.use('/api/v1/webinars', webinarRoutes);
 app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/finance', financeRoutes);
-app.use('/api/v1/programs', programRoutes);
+app.use('/api/v1/catalog', catalogRoutes);
+app.use('/api/v1/programs', catalogRoutes); // Compatibility mapping
 app.use('/api/v1/lms', lmsRoutes); // Added LMS routes
 app.use('/api/v1/documents', documentRoutes);
 app.use('/api/v1/templates', templateRoutes);
@@ -93,6 +97,7 @@ app.use('/api/v1/notification-rules', notificationRuleRoutes);
 app.use('/api/v1/superadmin', superadminRoutes);
 app.use('/api/v1/tenant', tenantRoutes);
 app.use('/api/v1/marketing', marketingRoutes);
+app.use('/api/v1/chat', chatRoutes);
 
 app.get('/api/v1/ping', (req, res) => res.send('pong')); // Added ping endpoint
 

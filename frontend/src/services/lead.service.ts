@@ -9,6 +9,7 @@ export interface Lead {
   leadSource: string;
   tag?: string;
   campaignId?: string;
+  priority?: number;
   createdAt: string;
   assignedId?: string;
   assignedTo?: {
@@ -76,10 +77,34 @@ export const leadService = {
     return response.data;
   },
 
+  bulkSendCommunication: async (data: {
+    leadIds: string[];
+    channel: 'EMAIL' | 'SMS' | 'WHATSAPP';
+    subject?: string;
+    message: string;
+    imageUrl?: string;
+    templateName?: string;
+    cc?: string;
+    bcc?: string;
+    attachments?: { filename: string; filenameInStorage: string }[];
+  }) => {
+    const response = await api.post('/leads/bulk-communication', data);
+    return response.data;
+  },
+
   uploadMedia: async (file: File) => {
     const formData = new FormData();
     formData.append('file', file);
     const response = await api.post('/leads/upload-media', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    return response.data;
+  },
+
+  uploadAttachment: async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await api.post('/leads/upload-attachment', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     });
     return response.data;

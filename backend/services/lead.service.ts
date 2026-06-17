@@ -4,6 +4,7 @@ import LeadRepository from '../repositories/lead.repository';
 import { autoAssignLead } from '../utils/assignment';
 import CommunicationService from './communication.service';
 import NotificationDispatcher from './notificationDispatcher.service';
+import { getISTStartOfDay } from '../utils/date';
 
 
 export class LeadService {
@@ -34,7 +35,7 @@ export class LeadService {
     await AuditService.log(tenantId, `New lead created: ${lead.name}`, undefined, { leadId: lead.id, source: lead.leadSource });
 
     // ── Notification Triggers (Consolidated) ──────────────────────────────────────────────
-    
+
     // L1: Welcome to lead (Email + WhatsApp)
     NotificationDispatcher.enqueueFromTrigger({
       tenantId,
@@ -46,39 +47,39 @@ export class LeadService {
     }).catch(() => { });
 
     // A1: Notify Admins of new lead
-    const adminUsers = await prisma.user.findMany({ where: { role: { type: 'ADMIN' } } });
-    for (const admin of adminUsers) {
-      NotificationDispatcher.enqueueFromTrigger({
-        tenantId,
-        trigger: 'LEAD_CREATED',
-        eventTime: new Date(),
-        leadId: lead.id,
-        recipientId: admin.id,
-        payload: { leadName: lead.name, source: lead.leadSource },
-      }).catch(() => { });
-    }
+    // const adminUsers = await prisma.user.findMany({ where: { role: { type: 'ADMIN' } } });
+    // for (const admin of adminUsers) {
+    //   NotificationDispatcher.enqueueFromTrigger({
+    //     tenantId,
+    //     trigger: 'LEAD_CREATED',
+    //     eventTime: new Date(),
+    //     leadId: lead.id,
+    //     recipientId: admin.id,
+    //     payload: { leadName: lead.name, source: lead.leadSource },
+    //   }).catch(() => { });
+    // }
 
 
     // T1: New lead assigned (Staff Alert) + L2: Lead Assignment Notification (Student Alert)
     const assignedId = assignedLead?.assignedId || lead.assignedId;
     if (assignedId) {
-      const assignedUser = await prisma.user.findUnique({ 
+      const assignedUser = await prisma.user.findUnique({
         where: { id: assignedId },
         include: { role: true }
       });
-      
+
       NotificationDispatcher.enqueueFromTrigger({
         tenantId,
         trigger: 'LEAD_ASSIGNED',
         eventTime: new Date(),
         leadId: lead.id,
         recipientId: assignedId,
-        contactInfo: lead.phone || lead.email, // Passing lead info here allows the LEAD_ASSIGNED rules to target the lead too!
-        payload: { 
-          name: lead.name, 
+        contactInfo: lead.phone || lead.email || undefined, // Passing lead info here allows the LEAD_ASSIGNED rules to target the lead too!
+        payload: {
+          name: lead.name,
           staffName: assignedUser?.name || 'Your Counselor',
           source: lead.leadSource,
-          leadPhone: lead.phone 
+          leadPhone: lead.phone
         },
       }).catch(() => { });
     }
@@ -124,12 +125,11 @@ export class LeadService {
           location: dataObj.location || existingLead.location,
           eduBackground: dataObj.eduBackground || existingLead.eduBackground,
           qualification: dataObj.qualification || existingLead.qualification,
-          interestedProgramId: dataObj.interestedProgramId || existingLead.interestedProgramId,
+          interestedCatalogId: dataObj.interestedCatalogId || existingLead.interestedCatalogId,
           additionalData: dataObj.additionalData ? {
             ...(existingLead.additionalData as any || {}),
             ...dataObj.additionalData
           } : undefined,
-          stage: 'RESPONDED',
           updatedAt: new Date()
         }
       });
@@ -145,9 +145,9 @@ export class LeadService {
       });
     }
 
-    // Automatically create Application if interestedProgramId is present
+    // Automatically create Application if interestedCatalogId is present
     let applicationId = null;
-    if (lead.interestedProgramId) {
+    if (lead.interestedCatalogId) {
       const existingApp = await prisma.application.findFirst({
         where: { leadId: lead.id }
       });
@@ -158,7 +158,7 @@ export class LeadService {
           data: {
             tenantId: tenantIdStr,
             leadId: lead.id,
-            programId: lead.interestedProgramId,
+            catalogId: lead.interestedCatalogId,
             status: 'STARTED'
           }
         });
@@ -172,9 +172,9 @@ export class LeadService {
         if (lead.email) {
           (async () => {
             try {
-              const program = await prisma.program.findUnique({ where: { id: lead.interestedProgramId } });
+              const catalog = await (prisma.catalog as any).findUnique({ where: { id: lead.interestedCatalogId } });
               const tenant = await prisma.tenant.findUnique({ where: { id: tenantIdStr } });
-              await CommunicationService.sendOnboardingEmail(tenantIdStr, lead, newApp, program, tenant);
+              await CommunicationService.sendOnboardingEmail(tenantIdStr, lead, newApp, catalog, tenant);
             } catch (err) {
               console.error('[LeadService] Failed to send onboarding email for public app:', err);
             }
@@ -193,14 +193,14 @@ export class LeadService {
     let score = 0;
     if (lead.email) score += 20;
     if (lead.location) score += 10;
-    if (lead.interestedProgramId) score += 20;
+    if (lead.interestedCatalogId) score += 20;
     if (['Google Ads', 'Website'].includes(lead.leadSource)) score += 30;
 
     return await LeadRepository.update(tenantId, id, { priority: score });
   }
 
   async getAllLeads(tenantId: string, filter: any, requestingUser?: any) {
-    const { page = 1, limit = 10, stage, assignedId, sortBy, sortOrder, name, email } = filter;
+    const { page = 1, limit = 10, stage, assignedId, sortBy, sortOrder, name, email, interestedCatalogId } = filter;
     const skip = (Number(page) - 1) * Number(limit);
     const take = Number(limit);
 
@@ -208,6 +208,7 @@ export class LeadService {
     if (stage) where.stage = stage;
     if (name) where.name = { contains: name, mode: 'insensitive' };
     if (email) where.email = { contains: email, mode: 'insensitive' };
+    if (interestedCatalogId) where.interestedCatalogId = interestedCatalogId;
 
     // --- ENFORCE DATA PRIVACY (RBAC) ---
     if (requestingUser) {
@@ -309,10 +310,10 @@ export class LeadService {
           tenantId,
           leadId: id,
           recipientId: assignedLead.assignedId,
-          contactInfo: existingLead.phone || existingLead.email,
-          payload: { 
-            name: existingLead.name, 
-            counselorName: assignedLead.assignedTo?.name || 'Academic Counselor' 
+          contactInfo: existingLead.phone || existingLead.email || undefined,
+          payload: {
+            name: existingLead.name,
+            counselorName: assignedLead.assignedTo?.name || 'Academic Counselor'
           },
         }).catch(() => { });
       }
@@ -323,6 +324,9 @@ export class LeadService {
 
     // Trigger stage change notification if stage changed
     if (data.stage && data.stage !== existingLead.stage) {
+      const stageClean = data.stage.toUpperCase().replace(/\s+/g, '_');
+
+      // 1. General Stage Notification (Lead)
       NotificationDispatcher.enqueueFromTrigger({
         trigger: 'LEAD_STAGE_CHANGED',
         eventTime: new Date(),
@@ -331,6 +335,49 @@ export class LeadService {
         contactInfo: updatedLead.email || updatedLead.phone,
         payload: { name: updatedLead.name, stage: data.stage },
       }).catch(() => { });
+
+      // 2. Stage-Specific Lead Notification
+      NotificationDispatcher.enqueueFromTrigger({
+        trigger: `LEAD_STAGE_CHANGED_${stageClean}`,
+        eventTime: new Date(),
+        tenantId,
+        leadId: id,
+        contactInfo: updatedLead.email || updatedLead.phone,
+        payload: { name: updatedLead.name, stage: data.stage },
+      }).catch(() => { });
+
+      // 3. Stage-Specific Staff/Counselor Notification (Internal)
+      if (updatedLead.assignedId) {
+        NotificationDispatcher.enqueueFromTrigger({
+          trigger: `LEAD_STAGE_CHANGED_${stageClean}_INTERNAL`,
+          eventTime: new Date(),
+          tenantId,
+          leadId: id,
+          recipientId: updatedLead.assignedId,
+          payload: { name: updatedLead.name, stage: data.stage },
+        }).catch(() => { });
+      }
+
+      // 4. Stage-Specific Tenant Admin Alerts (Internal)
+      (async () => {
+        try {
+          const admins = await prisma.user.findMany({
+            where: { tenantId, role: { type: 'ADMIN' } }
+          });
+          for (const admin of admins) {
+            NotificationDispatcher.enqueueFromTrigger({
+              trigger: `LEAD_STAGE_CHANGED_${stageClean}_ADMIN`,
+              eventTime: new Date(),
+              tenantId,
+              leadId: id,
+              recipientId: admin.id,
+              payload: { name: updatedLead.name, stage: data.stage },
+            }).catch(() => { });
+          }
+        } catch (err) {
+          console.error('[LeadService] Failed to notify admins of stage change:', err);
+        }
+      })();
     }
 
     if (data.stage === 'LOST_LEAD') {
@@ -344,8 +391,8 @@ export class LeadService {
       }).catch(() => { });
 
       // A2: Notify Admins when lead is LOST
-      const adminUsers = await prisma.user.findMany({ 
-        where: { tenantId, role: { type: 'ADMIN' } } 
+      const adminUsers = await prisma.user.findMany({
+        where: { tenantId, role: { type: 'ADMIN' } }
       });
       for (const admin of adminUsers) {
         NotificationDispatcher.enqueueFromTrigger({
@@ -408,17 +455,20 @@ export class LeadService {
 
     const totalLeads = await LeadRepository.count(tenantId, filter);
 
-    const today = new Date(new Date().setHours(0, 0, 0, 0));
+    const today = getISTStartOfDay(new Date());
 
     const leadsToday = await LeadRepository.count(tenantId, {
       ...filter,
       createdAt: { gte: today }
     });
 
+    const sevenDaysAgo = getISTStartOfDay(new Date());
+    sevenDaysAgo.setUTCDate(sevenDaysAgo.getUTCDate() - 7);
+
     const newLeads = await LeadRepository.count(tenantId, {
       ...filter,
       createdAt: {
-        gte: new Date(new Date().setDate(new Date().getDate() - 7)), // Last 7 days
+        gte: sevenDaysAgo,
       },
     });
 
@@ -427,10 +477,21 @@ export class LeadService {
       stage: 'ADMISSION'
     });
 
-    // Calculate real revenue from successful payments for this tenant
+    // Calculate real revenue from successful payments for this tenant (scoped for standard users)
+    const revenueFilter: any = { status: 'SUCCESS', tenantId };
+    if (isTeamMember && userId) {
+      revenueFilter.fee = {
+        admission: {
+          application: {
+            lead: { assignedId: userId }
+          }
+        }
+      };
+    }
+
     const revenueAgg = await prisma.payment.aggregate({
       _sum: { amount: true },
-      where: { status: 'SUCCESS', tenantId }
+      where: revenueFilter
     });
     const revenue = revenueAgg._sum.amount || 0;
 

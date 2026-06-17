@@ -2,10 +2,16 @@
  * ConnectorCredentials Utility
  *
  * Centralised resolver for per-tenant third-party integration credentials.
- * Priority order:
- *   1. Tenant connector config stored in `tenant.config` JSON column
- *   2. Global `.env` variables (fallback — keeps existing setups working)
- *   3. If neither is present: throws ConnectorNotConfiguredError
+ *
+ * STRICT TENANT MODE (default):
+ *   All getter methods (getTwilio, getMeta, etc.) ONLY read from `tenant.config`.
+ *   If the tenant has NOT configured the connector in Settings → Connectors,
+ *   a ConnectorNotConfiguredError is thrown — regardless of what is in .env.
+ *   This ensures every tenant sees the warning if they haven't set up their own keys.
+ *
+ * SYSTEM FALLBACK:
+ *   Separate *Env helpers (getTwilioEnv, etc.) read from .env only, used for
+ *   non-tenant contexts (webhook signature validation, Superadmin operations).
  *
  * Uses a lightweight 30-second in-memory cache per tenant to avoid N+1 DB reads.
  */
@@ -77,26 +83,36 @@ async function getConfig(tenantId: string): Promise<Record<string, any>> {
   return config;
 }
 
-/** Call this whenever a tenant updates their config so the cache is invalidated */
+/** Call this whenever a tenant updates their config so the cache is invalidated immediately */
 export function invalidateConnectorCache(tenantId: string): void {
   cache.delete(tenantId);
 }
 
-// ─── Resolvers ────────────────────────────────────────────────────────────────
+// ─── Tenant-Scoped Resolvers (STRICT — tenant.config only, no .env fallback) ──
 
 export const ConnectorCredentials = {
   /**
-   * Resolve Twilio credentials for a tenant.
-   * Falls back to .env values if tenant has not configured Twilio.
-   * Throws ConnectorNotConfiguredError if neither is available.
+   * Resolve Twilio credentials STRICTLY from tenant.config.
+   * Throws ConnectorNotConfiguredError if the tenant has not set up Twilio.
    */
   async getTwilio(tenantId: string): Promise<TwilioCredentials> {
     const config = await getConfig(tenantId);
     const t = config.twilio || {};
 
-    const accountSid = t.accountSid || process.env.TWILIO_ACCOUNT_SID || '';
-    const authToken = t.authToken || process.env.TWILIO_AUTH_TOKEN || '';
-    const phoneNumber = t.phoneNumber || process.env.TWILIO_PHONE_NUMBER || '';
+    if (t.useSystemDetails === true || t.useSystemDetails === 'true') {
+      const env = getTwilioEnv();
+      if (!env.accountSid || !env.authToken || !env.phoneNumber) {
+        throw new ConnectorNotConfiguredError(
+          'Twilio (System)',
+          'System Twilio credentials are not configured. Please contact the administrator.'
+        );
+      }
+      return env;
+    }
+
+    const accountSid = t.accountSid || '';
+    const authToken = t.authToken || '';
+    const phoneNumber = t.phoneNumber || '';
 
     if (!accountSid || !authToken || !phoneNumber) {
       throw new ConnectorNotConfiguredError(
@@ -109,22 +125,22 @@ export const ConnectorCredentials = {
       accountSid,
       authToken,
       phoneNumber,
-      twimlAppSid: t.twimlAppSid || process.env.TWILIO_TWIML_APP_SID,
-      apiKey: t.apiKey || process.env.TWILIO_API_KEY,
-      apiSecret: t.apiSecret || process.env.TWILIO_API_SECRET,
+      twimlAppSid: t.twimlAppSid || undefined,
+      apiKey: t.apiKey || undefined,
+      apiSecret: t.apiSecret || undefined,
     };
   },
 
   /**
-   * Resolve Meta / WhatsApp credentials for a tenant.
-   * Throws ConnectorNotConfiguredError if neither tenant config nor .env is set.
+   * Resolve Meta / WhatsApp credentials STRICTLY from tenant.config.
+   * Throws ConnectorNotConfiguredError if the tenant has not set up Meta.
    */
   async getMeta(tenantId: string): Promise<MetaCredentials> {
     const config = await getConfig(tenantId);
     const m = config.meta || {};
 
-    const whatsappToken = m.whatsappToken || process.env.META_WHATSAPP_TOKEN || '';
-    const phoneNumberId = m.phoneNumberId || process.env.META_PHONE_NUMBER_ID || '';
+    const whatsappToken = m.whatsappToken || '';
+    const phoneNumberId = m.phoneNumberId || '';
 
     if (!whatsappToken || !phoneNumberId) {
       throw new ConnectorNotConfiguredError(
@@ -136,23 +152,53 @@ export const ConnectorCredentials = {
     return {
       whatsappToken,
       phoneNumberId,
-      accessToken: m.accessToken || process.env.META_ACCESS_TOKEN,
-      pageId: m.pageId || process.env.META_PAGE_ID,
-      appSecret: m.appSecret || process.env.META_APP_SECRET,
-      verifyToken: m.verifyToken || process.env.META_VERIFY_TOKEN,
+      accessToken: m.accessToken || undefined,
+      pageId: m.pageId || undefined,
+      appSecret: m.appSecret || undefined,
+      verifyToken: m.verifyToken || undefined,
     };
   },
 
   /**
-   * Resolve Razorpay credentials for a tenant.
-   * Throws ConnectorNotConfiguredError if neither is available.
+   * Resolve Meta Leads (Lead Ads) credentials from the MetaLeads connector config.
+   * This is SEPARATE from the WhatsApp (Meta) connector.
+   * Requires a Page Access Token with: leads_retrieval, pages_manage_metadata, pages_read_engagement.
+   */
+  async getMetaLeads(tenantId: string): Promise<MetaCredentials> {
+    const config = await getConfig(tenantId);
+    // MetaLeads connector stores its config under the key 'metaleads' (lowercased connector id)
+    const ml = config.metaleads || config.MetaLeads || {};
+
+    const accessToken = ml.accessToken || '';
+
+    if (!accessToken) {
+      throw new ConnectorNotConfiguredError(
+        'Meta Leads',
+        'Please configure your Page Access Token in Settings → Connectors → Meta Ads (Facebook/Instagram Lead Gen). ' +
+        'The token must have: leads_retrieval, pages_manage_metadata, pages_read_engagement permissions.'
+      );
+    }
+
+    return {
+      whatsappToken: '',      // not used for Lead Ads
+      phoneNumberId: '',      // not used for Lead Ads
+      accessToken,
+      pageId: ml.pageId || undefined,
+      appSecret: ml.appSecret || undefined,
+      verifyToken: ml.verifyToken || undefined,
+    };
+  },
+
+  /**
+   * Resolve Razorpay credentials STRICTLY from tenant.config.
+   * Throws ConnectorNotConfiguredError if the tenant has not set up Razorpay.
    */
   async getRazorpay(tenantId: string): Promise<RazorpayCredentials> {
     const config = await getConfig(tenantId);
     const r = config.razorpay || {};
 
-    const keyId = r.keyId || process.env.RAZORPAY_KEY_ID || '';
-    const keySecret = r.keySecret || process.env.RAZORPAY_KEY_SECRET || '';
+    const keyId = r.keyId || '';
+    const keySecret = r.keySecret || '';
 
     if (!keyId || !keySecret) {
       throw new ConnectorNotConfiguredError(
@@ -164,21 +210,49 @@ export const ConnectorCredentials = {
     return {
       keyId,
       keySecret,
-      webhookSecret: r.webhookSecret || process.env.RAZORPAY_WEBHOOK_SECRET,
+      webhookSecret: r.webhookSecret || undefined,
     };
   },
 
   /**
-   * Resolve SMTP credentials for a tenant.
-   * Throws ConnectorNotConfiguredError if neither is available.
+   * Resolve SMTP credentials STRICTLY from tenant.config.
+   * Throws ConnectorNotConfiguredError if the tenant has not set up SMTP.
    */
   async getSmtp(tenantId: string): Promise<SmtpCredentials> {
     const config = await getConfig(tenantId);
     const s = config.smtp || {};
 
-    const host = s.host || process.env.SMTP_HOST || '';
-    const user = s.user || process.env.SMTP_USER || '';
-    const pass = s.pass || process.env.SMTP_PASS || '';
+    if (s.useSystemDetails === true || s.useSystemDetails === 'true') {
+      const env = getSmtpEnv();
+      if (!env.host || !env.user || !env.pass) {
+        throw new ConnectorNotConfiguredError(
+          'SMTP Email (System)',
+          'System SMTP credentials are not configured. Please contact the administrator.'
+        );
+      }
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true }
+      });
+      const tenantName = tenant?.name || 'CentraCRM';
+      
+      let emailAddress = env.user;
+      const match = env.from.match(/<([^>]+)>/);
+      if (match && match[1]) {
+        emailAddress = match[1];
+      } else if (env.from.includes('@')) {
+        emailAddress = env.from.trim();
+      }
+
+      return {
+        ...env,
+        from: `"${tenantName}" <${emailAddress}>`
+      };
+    }
+
+    const host = s.host || '';
+    const user = s.user || '';
+    const pass = s.pass || '';
 
     if (!host || !user || !pass) {
       throw new ConnectorNotConfiguredError(
@@ -189,23 +263,22 @@ export const ConnectorCredentials = {
 
     return {
       host,
-      port: Number(s.port || process.env.SMTP_PORT || 587),
+      port: Number(s.port || 587),
       user,
       pass,
-      from: s.from || process.env.EMAIL_FROM || `"CentraCRM" <no-reply@centracrm.com>`,
+      from: s.from || `"CentraCRM" <no-reply@centracrm.com>`,
       secure: s.secure === true || s.secure === 'true' || false,
     };
   },
 
   /**
-   * Resolve Google Ads webhook key for a tenant.
-   * Throws ConnectorNotConfiguredError if neither is available.
+   * Resolve Google Ads webhook key STRICTLY from tenant.config.
    */
   async getGoogleAds(tenantId: string): Promise<GoogleAdsCredentials> {
     const config = await getConfig(tenantId);
-    const g = config.googleAds || {};
+    const g = config.googleAds || config.googleads || {};
 
-    const webhookKey = g.webhookKey || process.env.GOOGLE_ADS_WEBHOOK_KEY || '';
+    const webhookKey = g.webhookKey || '';
 
     if (!webhookKey) {
       throw new ConnectorNotConfiguredError(
@@ -217,32 +290,84 @@ export const ConnectorCredentials = {
     return { webhookKey };
   },
 
-  /**
-   * Returns a status map of which connectors are configured for a tenant.
-   * Does NOT expose secrets — just boolean configured flags.
-   */
-  async getStatusMap(tenantId: string): Promise<Record<string, { configured: boolean; source: 'tenant' | 'env' | 'none' }>> {
+  async getGoogleCalendar(tenantId: string): Promise<{ clientId: string; clientSecret: string; redirectUri: string }> {
     const config = await getConfig(tenantId);
-    const t = config.twilio || {};
-    const m = config.meta || {};
-    const r = config.razorpay || {};
-    const s = config.smtp || {};
-    const g = config.googleAds || {};
+    const g = config.googlecalendar || config.googleCalendar || {};
 
-    const check = (tenantValue: any, envValue: any): { configured: boolean; source: 'tenant' | 'env' | 'none' } => {
-      if (tenantValue) return { configured: true, source: 'tenant' };
-      if (envValue) return { configured: true, source: 'env' };
+    const clientId = g.clientId || '';
+    const clientSecret = g.clientSecret || '';
+    const redirectUri = g.redirectUri || '';
+
+    if (!clientId || !clientSecret || !redirectUri) {
+      throw new ConnectorNotConfiguredError(
+        'Google Calendar',
+        'Please configure your Google Client ID, Client Secret, and Redirect URI in Settings → Connectors.'
+      );
+    }
+
+    return { clientId, clientSecret, redirectUri };
+  },
+
+  async getStatusMap(tenantId: string): Promise<Record<string, { configured: boolean; source: 'tenant' | 'none' }>> {
+    const config = await getConfig(tenantId);
+    
+    // Dynamically fetch all defined connectors
+    const definitions = await prisma.connectorDefinition.findMany({ select: { id: true, fields: true } });
+    
+    const statusMap: Record<string, { configured: boolean; source: 'tenant' | 'none' }> = {};
+    for (const def of definitions) {
+      const key = def.id.toLowerCase();
+      const connConfig = config[key] || {};
+      
+      // A connector is configured if the tenant has a config object for it and any field has an active value
+      const fields = (def.fields as any[]) || [];
+      const isConfigured = fields.length > 0 && (fields.some(f => connConfig[f.name]) || connConfig.useSystemDetails === true || connConfig.useSystemDetails === 'true');
+      
+      statusMap[key] = {
+        configured: isConfigured,
+        source: isConfigured ? 'tenant' : 'none'
+      };
+    }
+    
+    // Legacy support fallback keys
+    const check = (tenantValue: any, useSystem: any): { configured: boolean; source: 'tenant' | 'none' } => {
+      if (tenantValue || useSystem === true || useSystem === 'true') return { configured: true, source: 'tenant' };
       return { configured: false, source: 'none' };
     };
+    if (!statusMap.twilio) statusMap.twilio = check(config.twilio?.accountSid, config.twilio?.useSystemDetails);
+    if (!statusMap.meta) statusMap.meta = check(config.meta?.whatsappToken, false);
+    if (!statusMap.razorpay) statusMap.razorpay = check(config.razorpay?.keyId, false);
+    if (!statusMap.smtp) statusMap.smtp = check(config.smtp?.host, config.smtp?.useSystemDetails);
+    if (!statusMap.googleads) statusMap.googleads = check(config.googleAds?.webhookKey || config.googleads?.webhookKey, false);
 
-    return {
-      twilio: check(t.accountSid, process.env.TWILIO_ACCOUNT_SID),
-      meta: check(m.whatsappToken, process.env.META_WHATSAPP_TOKEN),
-      razorpay: check(r.keyId, process.env.RAZORPAY_KEY_ID),
-      smtp: check(s.host, process.env.SMTP_HOST),
-      googleAds: check(g.webhookKey, process.env.GOOGLE_ADS_WEBHOOK_KEY),
-    };
+    return statusMap;
   },
 };
+
+export function getTwilioEnv() {
+  return {
+    accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+    authToken: process.env.TWILIO_AUTH_TOKEN || '',
+    phoneNumber: process.env.TWILIO_PHONE_NUMBER || '',
+    twimlAppSid: process.env.TWILIO_TWIML_APP_SID || '',
+    apiKey: process.env.TWILIO_API_KEY || '',
+    apiSecret: process.env.TWILIO_API_SECRET || '',
+  };
+}
+
+export function getMetaVerifyTokenEnv(): string {
+  return process.env.META_VERIFY_TOKEN || '';
+}
+
+export function getSmtpEnv(): SmtpCredentials {
+  return {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT || 587),
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.EMAIL_FROM || `"CentraCRM" <no-reply@centracrm.com>`,
+    secure: process.env.SMTP_SECURE === 'true' || false,
+  };
+}
 
 export default ConnectorCredentials;

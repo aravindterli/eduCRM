@@ -6,13 +6,46 @@ import { useAuthStore } from '@/store/auth.store';
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
 
-const modules = [
-  { key: 'leads', label: 'Leads', description: 'View, create, edit and delete leads' },
-  { key: 'nurturing', label: 'Nurturing Pipeline', description: 'Manage kanban stages and move leads' },
-  { key: 'reports', label: 'Reports & Analytics', description: 'View performance dashboards' },
-  { key: 'marketing', label: 'Marketing Campaigns', description: 'Create and manage campaigns' },
-  { key: 'finance', label: 'Finance', description: 'View fees, payments and invoices' },
-  { key: 'settings', label: 'Settings', description: 'Modify organization settings' },
+const getModuleList = (sector: string) => {
+  const allModules = [
+    { key: 'leads', label: 'Leads', description: 'View, create, edit and delete leads' },
+    { key: 'nurturing', label: 'Nurturing Pipeline', description: 'Manage kanban stages and move leads' },
+    { key: 'meetings', label: 'Meetings', description: 'Schedule follow-ups and track calls' },
+    { 
+      key: 'counseling', 
+      label: sector === 'REAL_ESTATE' ? 'Site Visits' : (sector === 'HEALTHCARE' ? 'Consultations' : 'Counseling & Sessions'), 
+      description: sector === 'REAL_ESTATE' ? 'Log property site visits and client feedback' : (sector === 'HEALTHCARE' ? 'Log medical consultations' : 'Log student counseling sessions') 
+    },
+    { 
+      key: 'applications', 
+      label: sector === 'REAL_ESTATE' ? 'Bookings' : (sector === 'HEALTHCARE' ? 'Case Tracking' : 'Applications'), 
+      description: sector === 'REAL_ESTATE' ? 'Manage property bookings and deals' : (sector === 'HEALTHCARE' ? 'Track patient cases' : 'Manage student enrollment applications') 
+    },
+    { key: 'documents', label: 'Documents', description: 'Manage documents and storage records' },
+    { key: 'finance', label: 'Finance', description: sector === 'HEALTHCARE' ? 'View patient bills and payments' : (sector === 'REAL_ESTATE' ? 'View property payments and installments' : 'View student fees, payments and invoices') },
+    { 
+      key: 'programs', 
+      label: sector === 'REAL_ESTATE' ? 'Properties' : (sector === 'HEALTHCARE' ? 'Medical Services' : (sector === 'GENERIC' ? 'Offerings' : 'Programs')), 
+      description: sector === 'REAL_ESTATE' ? 'Configure real estate properties' : (sector === 'HEALTHCARE' ? 'Manage clinical medical services' : 'Configure courses and educational program catalog') 
+    },
+    { key: 'marketing', label: 'Marketing Campaigns', description: 'Create and manage marketing campaigns' },
+    { key: 'webinars', label: 'Webinars', description: 'Manage webinar registrations and webinars' },
+    { key: 'templates', label: 'Message Templates', description: 'Configure notification templates' },
+    { key: 'broadcast', label: 'Bulk Broadcast', description: 'Dispatch bulk message notifications' },
+    { key: 'reports', label: 'Reports & Analytics', description: 'View performance dashboards' },
+    { key: 'settings', label: 'Settings', description: 'Modify organization settings' },
+  ];
+
+  if (sector === 'REAL_ESTATE') {
+    return allModules.filter(m => m.key !== 'webinars');
+  }
+
+  return allModules;
+};
+
+const allModuleKeys = [
+  'leads', 'nurturing', 'meetings', 'counseling', 'applications', 'documents', 
+  'finance', 'programs', 'marketing', 'webinars', 'templates', 'broadcast', 'reports', 'settings'
 ];
 
 const actions = ['read', 'write', 'edit', 'delete'] as const;
@@ -36,14 +69,16 @@ type CustomRole = {
 };
 
 const defaultPermissions = () =>
-  modules.reduce((acc, m) => {
-    acc[m.key] = { read: false, write: false, edit: false, delete: false };
+  allModuleKeys.reduce((acc, key) => {
+    acc[key] = { read: false, write: false, edit: false, delete: false };
     return acc;
   }, {} as Record<string, Record<Action, boolean>>);
 
 export const RoleManagement = () => {
-  const { token } = useAuthStore();
+  const { token, user } = useAuthStore();
   const [roles, setRoles] = React.useState<CustomRole[]>([]);
+  const sector = user?.sector || 'GENERIC';
+  const activeModules = getModuleList(sector);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [permissions, setPermissions] = React.useState(defaultPermissions());
   const [loading, setLoading] = React.useState(true);
@@ -254,10 +289,10 @@ export const RoleManagement = () => {
                 </div>
 
                 {/* Table Rows */}
-                {modules.map((module, idx) => (
+                {activeModules.map((module, idx) => (
                   <div
                     key={module.key}
-                    className={`grid grid-cols-[1fr_repeat(4,_80px)] px-4 py-3.5 items-center hover:bg-[#F9F7F4]/40 transition-colors ${idx < modules.length - 1 ? 'border-b border-black/5' : ''
+                    className={`grid grid-cols-[1fr_repeat(4,_80px)] px-4 py-3.5 items-center hover:bg-[#F9F7F4]/40 transition-colors ${idx < activeModules.length - 1 ? 'border-b border-black/5' : ''
                       }`}
                   >
                     <div>

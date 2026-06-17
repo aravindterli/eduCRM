@@ -89,6 +89,24 @@ export const uploadDocument = async (req: any, res: Response) => {
   try {
     const { applicationId, type, name } = req.body;
     const tenantId = req.user.tenantId;
+    const userRoleType = req.user.role.type;
+    const isTeamMember = userRoleType === 'STANDARDUSER';
+
+    const appWhere: any = { id: applicationId, tenantId };
+    if (isTeamMember) {
+      appWhere.lead = { assignedId: req.user.id };
+    }
+
+    const application = await prisma.application.findFirst({
+      where: appWhere
+    });
+
+    if (!application) {
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(403).json({ message: 'Unauthorized access to this application.' });
+    }
 
     if (!req.file) {
       return res.status(400).json({ message: 'No file uploaded' });
@@ -216,6 +234,27 @@ export const verifyDocument = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { status, remarks } = req.body; // status: APPROVED or REJECTED
+    const userReq = req as any;
+    const tenantId = userReq.user?.tenantId;
+    const userId = userReq.user?.id;
+    const roleType = userReq.user?.role?.type;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    const docWhere: any = {
+      id,
+      application: {
+        tenantId,
+        ...(isTeamMember ? { lead: { assignedId: userId } } : {})
+      }
+    };
+
+    const docExists = await prisma.document.findFirst({
+      where: docWhere
+    });
+
+    if (!docExists) {
+      return res.status(403).json({ message: 'Unauthorized access to this document.' });
+    }
 
     const document = await prisma.document.update({
       where: { id },
@@ -235,6 +274,25 @@ export const verifyDocument = async (req: Request, res: Response) => {
 export const getApplicationDocuments = async (req: Request, res: Response) => {
   try {
     const { applicationId } = req.params;
+    const userReq = req as any;
+    const tenantId = userReq.user?.tenantId;
+    const userId = userReq.user?.id;
+    const roleType = userReq.user?.role?.type;
+    const isTeamMember = roleType === 'STANDARDUSER';
+
+    const appWhere: any = { id: applicationId, tenantId };
+    if (isTeamMember) {
+      appWhere.lead = { assignedId: userId };
+    }
+
+    const application = await prisma.application.findFirst({
+      where: appWhere
+    });
+
+    if (!application) {
+      return res.status(403).json({ message: 'Unauthorized access to this application\'s documents.' });
+    }
+
     const documents = await prisma.document.findMany({
       where: { applicationId },
       orderBy: { createdAt: 'desc' }
@@ -255,9 +313,13 @@ export const getAllDocuments = async (req: any, res: Response) => {
     const limitNum = Number(limit);
     const skip = (pageNum - 1) * limitNum;
 
+    const userRoleType = req.user.role.type;
+    const isTeamMember = userRoleType === 'STANDARDUSER';
+
     const whereClause: any = {
       application: {
-        tenantId
+        tenantId,
+        ...(isTeamMember ? { lead: { assignedId: req.user.id } } : {})
       }
     };
 
@@ -297,7 +359,7 @@ export const getAllDocuments = async (req: any, res: Response) => {
                 phone: true
               }
             },
-            program: {
+            catalog: {
               select: {
                 id: true,
                 name: true
@@ -332,11 +394,15 @@ export const deleteDocument = async (req: any, res: Response) => {
     const { id } = req.params;
     const tenantId = req.user.tenantId;
 
+    const userRoleType = req.user.role.type;
+    const isTeamMember = userRoleType === 'STANDARDUSER';
+
     const document = await prisma.document.findFirst({
       where: {
         id,
         application: {
-          tenantId
+          tenantId,
+          ...(isTeamMember ? { lead: { assignedId: req.user.id } } : {})
         }
       }
     });

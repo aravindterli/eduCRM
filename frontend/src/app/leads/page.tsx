@@ -5,7 +5,7 @@ import { MainLayout } from '@/components/layout/MainLayout';
 import { LeadForm } from '@/components/leads/LeadForm';
 import { LeadDetails } from '@/components/leads/LeadDetails';
 import { LeadImportModal } from '@/components/leads/LeadImportModal';
-import { BulkWhatsAppDrawer } from '@/components/leads/BulkWhatsAppDrawer';
+import { BulkCommunicationDrawer } from '@/components/leads/BulkCommunicationDrawer';
 import { useLeadStore } from '@/store/useLeadStore';
 import ConnectorWarning from '@/components/shared/ConnectorWarning';
 import React from 'react';
@@ -47,7 +47,7 @@ export default function LeadsPage() {
   const [leadToDelete, setLeadToDelete] = React.useState<any>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [selectedLeadIds, setSelectedLeadIds] = React.useState<string[]>([]);
-  const [isBulkWhatsAppOpen, setIsBulkWhatsAppOpen] = React.useState(false);
+  const [isBulkCommunicationOpen, setIsBulkCommunicationOpen] = React.useState(false);
   const [staff, setStaff] = React.useState<any[]>([]);
   const [selectedOwner, setSelectedOwner] = React.useState<string>('');
 
@@ -137,9 +137,9 @@ export default function LeadsPage() {
         staff={staff}
         onConnectorError={(connector, message) => setConnectorWarning({ connector, message })}
       />
-      <BulkWhatsAppDrawer
-        isOpen={isBulkWhatsAppOpen}
-        onClose={() => setIsBulkWhatsAppOpen(false)}
+      <BulkCommunicationDrawer
+        isOpen={isBulkCommunicationOpen}
+        onClose={() => setIsBulkCommunicationOpen(false)}
         selectedLeadIds={selectedLeadIds}
         onConnectorError={(connector, message) => setConnectorWarning({ connector, message })}
         onSuccess={() => {
@@ -478,11 +478,11 @@ export default function LeadsPage() {
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setIsBulkWhatsAppOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 rounded-[8px] bg-emerald-50 text-emerald-600 border border-emerald-100 hover:bg-emerald-500 hover:text-white text-xs font-bold transition-all shadow-sm"
+              onClick={() => setIsBulkCommunicationOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#1A1A1A] hover:bg-black text-[#F5F1EB] text-xs font-bold transition-all shadow-sm"
             >
               <MessageSquare size={16} />
-              Send WhatsApp
+              Send Message
             </button>
             <button
               onClick={() => setSelectedLeadIds([])}

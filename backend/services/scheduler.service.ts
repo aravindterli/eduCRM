@@ -4,7 +4,8 @@ import CommunicationService from './communication.service';
 import BackupService from './backup.service';
 import NotificationService from './notification.service';
 import NotificationDispatcherService from './notificationDispatcher.service';
-import { LeadStage } from '@prisma/client';
+import { getISTStartOfDay, getISTEndOfDay } from '../utils/date';
+
 
 
 export class SchedulerService {
@@ -25,14 +26,12 @@ export class SchedulerService {
   }
 
   private scheduleDailyReminders() {
-    // Runs every day at 8:00 AM
+    // Runs every day at 8:00 AM IST
     cron.schedule('0 8 * * *', async () => {
       console.log('[Scheduler] Running Daily Follow-up Reminders Job');
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const today = getISTStartOfDay(new Date());
+      const tomorrow = new Date(today.getTime() + 24 * 60 * 60_000);
 
       const pendingFollowUps = await prisma.followUp.findMany({
         where: {
@@ -45,21 +44,22 @@ export class SchedulerService {
       for (const followup of pendingFollowUps) {
         if (followup.assignedTo.email) {
           await CommunicationService.sendEmail(
+            followup.tenantId,
             followup.assignedTo.email,
             'daily_reminder',
             { name: followup.assignedTo.name, leadName: followup.lead.name }
           );
         }
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
   private scheduleDripCampaigns() {
-    // Runs every day at 10:00 AM
+    // Runs every day at 10:00 AM IST
     cron.schedule('0 10 * * *', async () => {
       console.log('[Scheduler] Running Drip Campaign Job for Stale Leads');
 
-      const twoDaysAgo = new Date();
+      const twoDaysAgo = getISTStartOfDay(new Date());
       twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
 
       const staleLeads = await prisma.lead.findMany({
@@ -71,6 +71,7 @@ export class SchedulerService {
 
       for (const lead of staleLeads) {
         await NotificationDispatcherService.enqueueFromTrigger({
+          tenantId: lead.tenantId,
           trigger: 'RE_ENGAGEMENT_DRIP',
           eventTime: new Date(),
           leadId: lead.id,
@@ -78,12 +79,12 @@ export class SchedulerService {
           payload: { name: lead.name }
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
 
   private scheduleAutomatedBackups() {
-    // Runs every day at 3:00 AM
+    // Runs every day at 3:00 AM IST
     cron.schedule('0 3 * * *', async () => {
       console.log('[Scheduler] Running Automated Database Backup');
       await BackupService.performBackup();
@@ -91,7 +92,7 @@ export class SchedulerService {
       // A4: Notify Admin on backup complete
       const adminUsers = await prisma.user.findMany({ where: { role: { type: 'ADMIN' } } });
       for (const admin of adminUsers) {
-        await NotificationDispatcherService.scheduleOne({
+        await NotificationDispatcherService.scheduleOne(admin.tenantId || '', {
           trigger: 'SYSTEM_BACKUP',
           channel: 'INTERNAL',
           recipientId: admin.id,
@@ -100,16 +101,16 @@ export class SchedulerService {
           scheduledAt: new Date(),
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
 
   private scheduleReEngagementDrip() {
-    // Runs every day at 11:00 AM
+    // Runs every day at 11:00 AM IST
     cron.schedule('0 11 * * *', async () => {
       console.log('[Scheduler] Running Automated Re-engagement Reach-out');
 
-      const sevenDaysAgo = new Date();
+      const sevenDaysAgo = getISTStartOfDay(new Date());
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
       const veryStaleLeads = await prisma.lead.findMany({
@@ -121,6 +122,7 @@ export class SchedulerService {
 
       for (const lead of veryStaleLeads) {
         await NotificationDispatcherService.enqueueFromTrigger({
+          tenantId: lead.tenantId,
           trigger: 'RE_ENGAGEMENT_DRIP',
           eventTime: new Date(),
           leadId: lead.id,
@@ -128,7 +130,7 @@ export class SchedulerService {
           payload: { name: lead.name, isSecondAttempt: true }
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
   private scheduleMetaLeadRetrieval() {
@@ -159,7 +161,7 @@ export class SchedulerService {
       });
 
       for (const task of upcomingTasks) {
-        await NotificationService.create({
+        await NotificationService.create(task.tenantId, {
           userId: task.assignedId,
           title: `Upcoming Call: ${task.lead?.name || 'Lead'}`,
           message: `Call scheduled in 10 minutes at ${task.scheduledAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`,
@@ -195,7 +197,7 @@ export class SchedulerService {
       });
 
       console.log(`[Scheduler] 🧹 Cleaned up ${count} old notification queue entries`);
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
   // ─── T4: OVERDUE FOLLOW-UP ALERTS — every 30 minutes ─────────────────────
@@ -213,7 +215,7 @@ export class SchedulerService {
       });
 
       for (const fu of overdueFollowUps) {
-        await NotificationDispatcherService.scheduleOne({
+        await NotificationDispatcherService.scheduleOne(fu.tenantId, {
           trigger: 'FOLLOW_UP_OVERDUE',
           channel: 'INTERNAL',
           recipientId: fu.assignedId,
@@ -231,13 +233,14 @@ export class SchedulerService {
   private scheduleFeeDueReminders() {
     cron.schedule('0 9 * * *', async () => {
       console.log('[Scheduler] Running Fee Due Reminder Job');
-      const in3Days = new Date(Date.now() + 3 * 24 * 60 * 60_000);
-      const in4Days = new Date(Date.now() + 4 * 24 * 60 * 60_000);
-      const tomorrow = new Date(Date.now() + 24 * 60 * 60_000);
-      const dayAfterTomorrow = new Date(Date.now() + 2 * 24 * 60 * 60_000);
-      const today = new Date();
-      const endOfDay = new Date();
-      endOfDay.setHours(23, 59, 59, 999);
+      const today = getISTStartOfDay(new Date());
+      const endOfDay = getISTEndOfDay(new Date());
+
+      const tomorrow = new Date(today.getTime() + 24 * 60 * 60_000);
+      const dayAfterTomorrow = new Date(today.getTime() + 2 * 24 * 60 * 60_000);
+
+      const in3Days = new Date(today.getTime() + 3 * 24 * 60 * 60_000);
+      const in4Days = new Date(today.getTime() + 4 * 24 * 60 * 60_000);
 
       // 3-day advance warning
       const fees3Day = await prisma.fee.findMany({
@@ -265,6 +268,7 @@ export class SchedulerService {
         const lead = fee.admission?.application?.lead;
         if (!lead) continue;
         await NotificationDispatcherService.enqueueFromTrigger({
+          tenantId: lead.tenantId,
           trigger: 'FEE_DUE_REMINDER',
           eventTime: new Date(),
           leadId: lead.id,
@@ -272,17 +276,15 @@ export class SchedulerService {
           payload: { name: lead.name, amount: fee.amount, dueIn: (fee as any).label },
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
   // ─── T6 / C6: DAILY SUMMARY — every day 8 AM ──────────────────────────
   private scheduleDailySummaries() {
     cron.schedule('0 8 * * *', async () => {
       console.log('[Scheduler] Running Daily Summary Job');
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const today = getISTStartOfDay(new Date());
+      const tomorrow = new Date(today.getTime() + 24 * 60 * 60_000);
 
       const pendingTasks = await prisma.followUp.findMany({
         where: { scheduledAt: { gte: today, lt: tomorrow }, completedAt: null },
@@ -303,14 +305,15 @@ export class SchedulerService {
         const trigger = roleType === 'COUNSELOR' ? 'DAILY_SUMMARY_COUNSELOR' : 'DAILY_SUMMARY_TELECALLER';
 
         await NotificationDispatcherService.enqueueFromTrigger({
+          tenantId: entry.user.tenantId || '',
           trigger,
           eventTime: new Date(),
           recipientId: entry.user.id,
           contactInfo: entry.user.email,
-          payload: { name: entry.user.name, count: entry.count, date: today.toLocaleDateString() },
+          payload: { name: entry.user.name, count: entry.count, date: new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) },
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 
 
@@ -319,10 +322,19 @@ export class SchedulerService {
     cron.schedule('0 9 * * 1', async () => {
       console.log('[Scheduler] Running Weekly Finance Report Job');
       const financeUsers = await prisma.user.findMany({
-        where: { role: { type: 'FINANCE' } },
+        where: {
+          role: {
+            OR: [
+              { type: 'ADMIN' },
+              { name: { equals: 'Finance', mode: 'insensitive' } },
+              { name: { contains: 'Finance', mode: 'insensitive' } }
+            ]
+          }
+        },
         include: { role: true },
       });
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60_000);
+      const weekAgo = getISTStartOfDay(new Date());
+      weekAgo.setDate(weekAgo.getDate() - 7);
       const collected = await prisma.payment.aggregate({
         where: { status: 'SUCCESS', createdAt: { gte: weekAgo } },
         _sum: { amount: true },
@@ -332,14 +344,15 @@ export class SchedulerService {
       for (const user of financeUsers) {
         if (!user.email) continue;
         await NotificationDispatcherService.enqueueFromTrigger({
+          tenantId: user.tenantId || '',
           trigger: 'WEEKLY_FINANCE_REPORT',
           eventTime: new Date(),
           recipientId: user.id,
           contactInfo: user.email,
-          payload: { name: user.name, amount, week: new Date().toLocaleDateString('en-IN') },
+          payload: { name: user.name, amount, week: new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) },
         });
       }
-    });
+    }, { timezone: 'Asia/Kolkata' });
   }
 }
 

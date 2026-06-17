@@ -14,6 +14,21 @@
       "*": ["node_modules/*"]
     }
   },
-  "include": ["**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "controllers/**/*.ts",
+    "services/**/*.ts",
+    "routes/**/*.ts",
+    "middleware/**/*.ts",
+    "models/**/*.ts",
+    "repositories/**/*.ts",
+    "utils/**/*.ts",
+    "config/**/*.ts",
+    "prisma/seed.ts",
+    "prisma/seed_connectors.ts",
+    "prisma/seed_leads.ts",
+    "prisma/seed_roles.ts",
+    "prisma/seed_users.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

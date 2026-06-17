@@ -9,13 +9,13 @@ async function audit() {
       take: 5,
       select: { id: true, name: true, stage: true }
     });
-    const programs = await prisma.program.findMany({ take: 1 });
+    const catalogs = await prisma.catalog.findMany({ take: 1 });
 
     console.log('--- AUDIT REPORT ---');
     console.log('Leads Total:', leadsCount);
     console.log('Applications Total:', appsCount);
     console.log('Sample Leads:', leads);
-    console.log('Sample Program:', programs[0]?.id || 'NONE');
+    console.log('Sample Catalog:', catalogs[0]?.id || 'NONE');
     console.log('--------------------');
   } catch (e) {
     console.error('Audit failed:', e);

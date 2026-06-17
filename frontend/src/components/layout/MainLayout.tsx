@@ -9,13 +9,18 @@ import Link from 'next/link';
 import { useThemeStore } from '@/store/useThemeStore';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { useNotificationStore } from '@/store/useNotificationStore';
+import { Toast } from '../ui/Toast';
+import { ChatPanel } from '../chat/ChatPanel';
+import { JitsiModal } from '../chat/JitsiModal';
+import { IncomingCallToast } from '../chat/IncomingCallToast';
+import { useChatStore } from '@/store/useChatStore';
 
 const routeRoles: Record<string, string[]> = {
   '/leads': ['ADMIN', 'MARKETING_TEAM', 'TELECALLER', 'COUNSELOR'],
   '/counseling': ['ADMIN', 'TELECALLER', 'COUNSELOR'],
   '/applications': ['ADMIN', 'COUNSELOR'],
   '/finances': ['ADMIN', 'FINANCE'],
-  '/programs': ['ADMIN'],
+  '/catalog': ['ADMIN'],
   '/reports': ['ADMIN', 'MARKETING_TEAM', 'FINANCE'],
   '/marketing': ['ADMIN', 'MARKETING_TEAM'],
 };
@@ -23,16 +28,17 @@ const routeRoles: Record<string, string[]> = {
 const routePermissions: Record<string, string> = {
   '/leads': 'leads',
   '/leads/nurturing': 'nurturing',
-  '/follow-ups': 'leads',
-  '/counseling': 'leads',
-  '/applications': 'leads',
+  '/follow-ups': 'meetings',
+  '/counseling': 'counseling',
+  '/applications': 'applications',
+  '/documents': 'documents',
   '/finances': 'finance',
-  '/programs': 'settings',
+  '/catalog': 'programs',
   '/reports': 'reports',
   '/marketing': 'marketing',
-  '/webinars': 'marketing',
-  '/broadcast': 'marketing',
-  '/settings/templates': 'settings',
+  '/webinars': 'webinars',
+  '/broadcast': 'broadcast',
+  '/settings/templates': 'templates',
 };
 
 export const MainLayout = ({ children }: { children: React.ReactNode }) => {
@@ -43,14 +49,64 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
   const { user, token, tokenExpired, setTokenExpired, logout, hasPermission } = useAuthStore();
   const { theme, accent, syncWithUser } = useThemeStore();
   const { init, disconnect } = useNotificationStore();
+  const { initSocket: initChatSocket, disconnectSocket: disconnectChatSocket } = useChatStore();
   const router = useRouter();
   const pathname = usePathname();
   const prevUserRef = React.useRef(user?.id);
   const [branding, setBranding] = React.useState<{ name: string; logo: string | null } | null>(null);
+  const [globalToast, setGlobalToast] = React.useState<{ isVisible: boolean; message: string; type: 'success' | 'error' }>({
+    isVisible: false,
+    message: '',
+    type: 'error'
+  });
+
+  React.useEffect(() => {
+    const handleGlobalToast = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail) {
+        setGlobalToast({
+          isVisible: true,
+          message: customEvent.detail.message,
+          type: customEvent.detail.type || 'error'
+        });
+      }
+    };
+
+    window.addEventListener('show-global-toast', handleGlobalToast);
+
+    const originalFetch = window.fetch;
+    window.fetch = async (...args) => {
+      try {
+        const response = await originalFetch(...args);
+        if (response.status === 403) {
+          try {
+            const clone = response.clone();
+            const data = await clone.json();
+            const message = data?.message || "You do not have permission to perform this action.";
+            window.dispatchEvent(new CustomEvent('show-global-toast', {
+              detail: { message, type: 'error' }
+            }));
+          } catch (e) {
+            window.dispatchEvent(new CustomEvent('show-global-toast', {
+              detail: { message: "You do not have permission to perform this action.", type: 'error' }
+            }));
+          }
+        }
+        return response;
+      } catch (err) {
+        throw err;
+      }
+    };
+
+    return () => {
+      window.removeEventListener('show-global-toast', handleGlobalToast);
+      window.fetch = originalFetch;
+    };
+  }, []);
 
   React.useEffect(() => {
     setMounted(true);
-    
+
     // Check mobile screen size on client side
     const handleResize = () => {
       setIsMobile(window.innerWidth < 1024);
@@ -60,7 +116,7 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  React.useEffect(() => {
+  const fetchBranding = React.useCallback(() => {
     if (user?.role !== 'SUPERADMIN' && user?.tenantId && token) {
       fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1'}/auth/tenant/branding`, {
         headers: {
@@ -78,6 +134,19 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
   }, [user, token]);
 
   React.useEffect(() => {
+    fetchBranding();
+
+    const handleBrandingUpdate = () => {
+      fetchBranding();
+    };
+
+    window.addEventListener('tenant-branding-update', handleBrandingUpdate);
+    return () => {
+      window.removeEventListener('tenant-branding-update', handleBrandingUpdate);
+    };
+  }, [fetchBranding]);
+
+  React.useEffect(() => {
     if (user && user.id !== prevUserRef.current) {
       syncWithUser(user);
       prevUserRef.current = user.id;
@@ -91,12 +160,14 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
 
     if (mounted && token && user) {
       init(user.id, token);
+      initChatSocket(user.id, token);
     }
 
     return () => {
       disconnect();
+      disconnectChatSocket();
     };
-  }, [mounted, token, user, init, disconnect, router]);
+  }, [mounted, token, user, init, disconnect, router, initChatSocket, disconnectChatSocket]);
 
   const isAuthorized = React.useMemo(() => {
     if (!user) return false;
@@ -140,8 +211,8 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
         <Sidebar isCollapsed={isSidebarCollapsed} onToggle={() => setIsSidebarCollapsed(!isSidebarCollapsed)} />
       )}
 
-      <main className="transition-all duration-300 lg:pl-20 min-h-screen">
-        <header className="h-20 border-b border-border glass sticky top-0 z-40 px-4 lg:px-8 flex items-center justify-between">
+      <main className="transition-all duration-300 lg:pl-16 min-h-screen">
+        <header className="h-20 border-b border-border bg-white/95 backdrop-blur-md shadow-[0_4px_20px_-2px_rgba(26,26,26,0.04)] sticky top-0 z-40 px-4 lg:px-8 flex items-center justify-between">
           <div className="flex items-center gap-4">
             {isMobile && (
               <button
@@ -152,13 +223,20 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
               </button>
             )}
             {branding?.logo && (
-              <div className="w-8 h-8 rounded-lg overflow-hidden border border-border">
+              <div className="w-10 h-10 rounded-full overflow-hidden border border-border">
                 <img src={branding.logo} alt="Logo" className="w-full h-full object-contain" />
               </div>
             )}
-            <h2 className="text-sm lg:text-lg font-semibold text-foreground/80 truncate">
-              {branding?.name || 'centraCRM'}
-            </h2>
+            <div className="flex flex-col">
+              <h2 className="text-sm lg:text-lg font-bold text-foreground/80 truncate leading-tight">
+                {branding?.name || 'CentraCRM'}
+              </h2>
+              {branding?.name && (
+                <span className="text-[9px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">
+                  Powered by CentraCRM
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-6">
             <h2 className="text-sm lg:text-base font-medium text-foreground/70 hidden md:block">
@@ -213,6 +291,17 @@ export const MainLayout = ({ children }: { children: React.ReactNode }) => {
         )}
       </main>
 
+      <Toast
+        isVisible={globalToast.isVisible}
+        message={globalToast.message}
+        type={globalToast.type}
+        onClose={() => setGlobalToast(prev => ({ ...prev, isVisible: false }))}
+      />
+
+      {/* Global Chat Components */}
+      <ChatPanel />
+      <JitsiModal />
+      <IncomingCallToast />
     </div>
   );
 };

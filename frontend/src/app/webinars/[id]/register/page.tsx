@@ -1,13 +1,24 @@
 'use client';
 
 import React from 'react';
-import { Calendar, Clock, MapPin, Users, CheckCircle2, ChevronRight, Loader2, Sparkles, User, Mail, Phone, GraduationCap, QrCode } from 'lucide-react';
+import { Calendar, Clock, Users, CheckCircle2, ChevronRight, Loader2, Sparkles, User, Mail, Phone, GraduationCap, QrCode, ArrowLeft } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import axios from 'axios';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
+
+const parseDescription = (descString: string) => {
+  try {
+    if (descString && descString.trim().startsWith('{')) {
+      const parsed = JSON.parse(descString);
+      return parsed.text || 'No description provided.';
+    }
+  } catch (e) {}
+  return descString || 'No description provided.';
+};
 
 export default function WebinarRegistrationPage() {
   const { id } = useParams();
+  const router = useRouter();
   const [webinar, setWebinar] = React.useState<any>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -18,7 +29,7 @@ export default function WebinarRegistrationPage() {
     name: '',
     email: '',
     phone: '',
-    eduBackground: '',
+    eduBackground: 'High School',
   });
 
   React.useEffect(() => {
@@ -51,206 +62,182 @@ export default function WebinarRegistrationPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#050505] text-white flex items-center justify-center">
-        <Loader2 className="animate-spin text-blue-500" size={40} />
+      <div className="min-h-screen bg-[#FAF8F5] text-[#1A1A1A] flex items-center justify-center">
+        <Loader2 className="animate-spin text-[#1A1A1A]" size={40} />
       </div>
     );
   }
 
   if (error && !webinar) {
     return (
-      <div className="min-h-screen bg-[#050505] text-white flex flex-col items-center justify-center p-4 text-center">
-        <div className="w-20 h-20 rounded-3xl bg-red-500/10 flex items-center justify-center text-red-500 mb-6">
-          <Calendar size={40} />
+      <div className="min-h-screen bg-[#FAF8F5] text-[#1A1A1A] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-20 h-20 rounded-[20px] bg-red-50 border border-red-150 flex items-center justify-center text-red-650 mb-6">
+          <Calendar size={36} />
         </div>
-        <h1 className="text-2xl font-bold mb-2">Event Not Found</h1>
-        <p className="text-slate-400 max-w-md">{error}</p>
+        <h1 className="text-2xl font-black mb-2 tracking-tight">Event Not Found</h1>
+        <p className="text-slate-500 max-w-md font-medium">{error}</p>
       </div>
     );
   }
 
   if (success) {
     return (
-      <div className="min-h-screen bg-[#050505] text-white flex items-center justify-center p-4">
-        <div className="max-w-md w-full glass p-10 rounded-[2.5rem] border-white/5 text-center animate-in zoom-in-95 duration-500">
-          <div className="w-20 h-20 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-8 shadow-2xl shadow-emerald-500/20">
-            <CheckCircle2 size={40} />
+      <div className="min-h-screen bg-[#FAF8F5] text-[#1A1A1A] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-black/10 p-10 rounded-[24px] shadow-sm text-center animate-in zoom-in-95 duration-300">
+          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-6">
+            <CheckCircle2 size={32} />
           </div>
-          <h1 className="text-3xl font-bold mb-4">Registration Successful!</h1>
-          <p className="text-slate-400 mb-8 leading-relaxed">
-            We've reserved your spot for <span className="text-white font-semibold">"{webinar.title}"</span>.
-            Check your email for the joining instructions.
+          <h1 className="text-2xl font-black mb-3 tracking-tight">Registration Confirmed!</h1>
+          <p className="text-slate-500 text-xs font-semibold leading-relaxed mb-6">
+            We have successfully reserved your seat for <strong className="text-[#1A1A1A]">"{webinar.title}"</strong>.
+            A confirmation email with joining details has been sent to your inbox.
           </p>
-          <div className="p-6 bg-white/5 rounded-3xl border border-white/5 text-left space-y-3 mb-8">
-            <div className="flex items-center gap-3 text-sm text-slate-300">
-              <Calendar size={16} className="text-blue-400" />
-              {new Date(webinar.date).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' })}
+          
+          <div className="p-4 bg-[#FAF8F5] border border-black/5 rounded-[16px] text-left space-y-2.5 mb-6 text-xs">
+            <div className="flex items-center gap-2.5 font-bold text-[#1A1A1A]">
+              <Calendar size={14} className="text-slate-400" />
+              <span>{new Date(webinar.date).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' })}</span>
             </div>
-            <div className="flex items-center gap-3 text-sm text-slate-300">
-              <Clock size={16} className="text-blue-400" />
-              {new Date(webinar.date).toLocaleTimeString('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' })}
+            <div className="flex items-center gap-2.5 font-bold text-[#1A1A1A]">
+              <Clock size={14} className="text-slate-400" />
+              <span>{new Date(webinar.date).toLocaleTimeString('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span>
             </div>
           </div>
-          <div className="flex flex-col items-center gap-4 mb-8">
-            <div className="p-3 bg-white rounded-2xl shadow-inner">
+
+          <div className="flex flex-col items-center gap-3 p-4 bg-[#FAF8F5] border border-black/5 rounded-[16px] mb-6">
+            <div className="p-2 bg-white rounded-lg border border-black/5">
               <QRCodeCanvas
-                id="webinar-qr-success"
+                id="WebinarQRSuccess"
                 value={`${typeof window !== 'undefined' ? window.location.origin : ''}/webinars/${id}/register`}
-                size={140}
-                level={"H"}
+                size={120}
+                level="H"
               />
             </div>
-            <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">scan to share with others</p>
+            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">Scan to share with colleagues</p>
           </div>
-          {/* <button
-            onClick={() => window.location.href = '/'}
-            className="w-full bg-white/5 hover:bg-white/10 py-4 rounded-2xl text-blue-400 font-bold transition-all flex items-center justify-center gap-2"
-          >
-            Back to Homepage
-          </button> */}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white selection:bg-blue-500/30 overflow-x-hidden">
-      {/* Background Orbs */}
-      <div className="fixed top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full pointer-events-none" />
-      <div className="fixed bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-purple-600/10 blur-[120px] rounded-full pointer-events-none" />
-
-      <main className="max-w-7xl mx-auto px-6 py-12 lg:py-24 relative z-10">
-        <div className="grid lg:grid-cols-2 gap-16 lg:gap-24 items-center">
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1A1A1A] selection:bg-black/5 overflow-x-hidden font-sans">
+      <main className="max-w-6xl mx-auto px-6 py-12 lg:py-24 relative">
+        <div className="grid lg:grid-cols-2 gap-12 lg:gap-20 items-start">
 
           {/* Left Column: Info */}
-          <div className="space-y-10 animate-in slide-in-from-left-8 duration-700">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-black uppercase tracking-widest mb-4">
-              <Sparkles size={14} /> Upcoming Live Webinar
+          <div className="space-y-8 animate-in slide-in-from-left-6 duration-500">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EADEC9]/40 border border-[#D5C29D]/50 text-[#856C3B] text-[10px] font-black uppercase tracking-wider">
+              <Sparkles size={12} /> Live Interactive Session
             </div>
 
-            <div className="space-y-6">
-              <h1 className="text-5xl lg:text-7xl font-bold tracking-tight leading-[1.1]">
+            <div className="space-y-4">
+              <h1 className="text-4xl lg:text-6xl font-black tracking-tight leading-none text-[#1A1A1A]">
                 {webinar.title}
               </h1>
-              <p className="text-xl text-slate-400 leading-relaxed font-light">
-                {webinar.description || "Join us for an exclusive session designed to help you navigate the next steps in your educational journey. Expert insights, live Q&A, and more."}
+              <p className="text-sm lg:text-base text-slate-500 leading-relaxed font-medium">
+                {parseDescription(webinar.description) || "Join our Admissions and Academic departments live to learn about program requirements, available scholarships, global exposure opportunities, and get your questions answered in a live interactive Q&A."}
               </p>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-6">
-              <div className="p-6 bg-white/5 rounded-3xl border border-white/5 hover:border-white/10 transition-colors group">
-                <Calendar className="text-blue-500 mb-4 group-hover:scale-110 transition-transform" />
-                <h3 className="text-sm font-black uppercase tracking-widest text-slate-500 mb-1">Date</h3>
-                <p className="text-lg font-bold">{new Date(webinar.date).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' })}</p>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="p-5 bg-white border border-black/10 rounded-[16px] shadow-sm hover:shadow-md transition-shadow group">
+                <Calendar size={20} className="text-slate-400 mb-3 group-hover:text-[#1A1A1A] transition-colors" />
+                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-0.5">Date</h3>
+                <p className="text-sm font-bold text-[#1A1A1A]">{new Date(webinar.date).toLocaleDateString('en-IN', { dateStyle: 'long', timeZone: 'Asia/Kolkata' })}</p>
               </div>
-              <div className="p-6 bg-white/5 rounded-3xl border border-white/5 hover:border-white/10 transition-colors group">
-                <Clock className="text-purple-500 mb-4 group-hover:scale-110 transition-transform" />
-                <h3 className="text-sm font-black uppercase tracking-widest text-slate-500 mb-1">Time</h3>
-                <p className="text-lg font-bold">{new Date(webinar.date).toLocaleTimeString('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</p>
+              <div className="p-5 bg-white border border-black/10 rounded-[16px] shadow-sm hover:shadow-md transition-shadow group">
+                <Clock size={20} className="text-slate-400 mb-3 group-hover:text-[#1A1A1A] transition-colors" />
+                <h3 className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-0.5">Time</h3>
+                <p className="text-sm font-bold text-[#1A1A1A]">{new Date(webinar.date).toLocaleTimeString('en-IN', { timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 p-2 pl-6 bg-white/5 rounded-2xl border border-white/5 w-fit">
-              <div className="flex -space-x-3">
+            <div className="flex items-center gap-3.5 p-3 px-5 bg-white border border-black/10 rounded-[16px] w-fit shadow-sm">
+              <div className="flex -space-x-2.5">
                 {[1, 2, 3, 4].map(i => (
-                  <div key={i} className={`w-8 h-8 rounded-full border-2 border-[#050505] bg-slate-800 flex items-center justify-center text-[10px] font-bold`}>
+                  <div key={i} className="w-7 h-7 rounded-full border border-white bg-slate-200 flex items-center justify-center text-[9px] font-bold text-[#1A1A1A]">
                     {String.fromCharCode(64 + i)}
                   </div>
                 ))}
               </div>
-              <p className="text-sm text-slate-400 pr-6">
-                Joined by <span className="text-white font-bold">{webinar._count?.registrations + 120}+</span> others
+              <p className="text-xs text-slate-500 font-semibold">
+                Joined by <strong className="text-[#1A1A1A] font-bold">{webinar._count?.registrations + 42 || 42}+</strong> students
               </p>
-            </div>
-
-            <div className="pt-10 space-y-4">
-              <div className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-500 mb-2">
-                <QrCode size={14} className="text-purple-500" /> scan to join from mobile
-              </div>
-              <div className="p-6 bg-white/[0.03] border border-white/5 rounded-[2.5rem] w-fit group hover:border-purple-500/30 transition-all">
-                <div className="p-3 bg-white rounded-2xl">
-                  <QRCodeCanvas
-                    id="webinar-qr-sidebar"
-                    value={`${typeof window !== 'undefined' ? window.location.origin : ''}/webinars/${id}/register`}
-                    size={140}
-                    level={"H"}
-                  />
-                </div>
-              </div>
             </div>
           </div>
 
           {/* Right Column: Form */}
-          <div className="relative animate-in slide-in-from-right-8 duration-700">
-            <div className="absolute inset-0 bg-blue-600/20 blur-[80px] rounded-full opacity-50 pointer-events-none" />
+          <div className="relative animate-in slide-in-from-right-6 duration-500">
+            <div className="bg-white border border-black/10 p-8 lg:p-10 rounded-[24px] shadow-sm">
+              <h2 className="text-2xl font-black text-[#1A1A1A] tracking-tight mb-1">Reserve Your Seat</h2>
+              <p className="text-slate-400 text-xs font-semibold mb-8">Register now to obtain your live joining credentials.</p>
 
-            <div className="relative glass p-8 lg:p-12 rounded-[3.5rem] border-white/10 shadow-2xl">
-              <h2 className="text-2xl font-bold mb-2">Reserve Your Seat</h2>
-              <p className="text-slate-500 text-sm mb-10">Only a few spots left for this exclusive event.</p>
-
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Full Name</label>
+              <form onSubmit={handleSubmit} className="space-y-5">
+                <div className="space-y-1">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-[#1A1A1A] ml-0.5">Full Name</label>
                   <div className="relative">
                     <input
                       type="text"
                       required
                       value={formData.name}
                       onChange={e => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="John Doe"
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 pl-12 focus:outline-none focus:border-blue-500/50 transition-all placeholder:text-slate-700"
+                      placeholder="e.g. Rachel Green"
+                      className="w-full bg-[#FAF8F5] border border-black/10 rounded-[12px] px-4 py-3 pl-10 focus:outline-none focus:border-[#1A1A1A] focus:bg-white text-xs font-bold text-[#1A1A1A] transition-all placeholder:text-slate-400"
                     />
-                    <User size={18} className="absolute left-4 top-4 text-slate-600" />
+                    <User size={14} className="absolute left-3.5 top-3.5 text-slate-400" />
                   </div>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Email Address</label>
+                <div className="grid grid-cols-1 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-[#1A1A1A] ml-0.5">Email Address</label>
                     <div className="relative">
                       <input
                         type="email"
                         required
                         value={formData.email}
                         onChange={e => setFormData({ ...formData, email: e.target.value })}
-                        placeholder="john@example.com"
-                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 pl-12 focus:outline-none focus:border-blue-500/50 transition-all placeholder:text-slate-700"
+                        placeholder="rachel@example.com"
+                        className="w-full bg-[#FAF8F5] border border-black/10 rounded-[12px] px-4 py-3 pl-10 focus:outline-none focus:border-[#1A1A1A] focus:bg-white text-xs font-bold text-[#1A1A1A] transition-all placeholder:text-slate-400"
                       />
-                      <Mail size={18} className="absolute left-4 top-4 text-slate-600" />
+                      <Mail size={14} className="absolute left-3.5 top-3.5 text-slate-400" />
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Phone Number</label>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-[#1A1A1A] ml-0.5">Phone Number</label>
                     <div className="relative">
                       <input
                         type="tel"
                         required
                         value={formData.phone}
                         onChange={e => setFormData({ ...formData, phone: e.target.value })}
-                        placeholder="+1 234 567 890"
-                        className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 pl-12 focus:outline-none focus:border-blue-500/50 transition-all placeholder:text-slate-700"
+                        placeholder="+91 98765 43210"
+                        className="w-full bg-[#FAF8F5] border border-black/10 rounded-[12px] px-4 py-3 pl-10 focus:outline-none focus:border-[#1A1A1A] focus:bg-white text-xs font-bold text-[#1A1A1A] transition-all placeholder:text-slate-400"
                       />
-                      <Phone size={18} className="absolute left-4 top-4 text-slate-600" />
+                      <Phone size={14} className="absolute left-3.5 top-3.5 text-slate-400" />
                     </div>
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-slate-500 ml-1">Educational Background</label>
+                <div className="space-y-1">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-[#1A1A1A] ml-0.5">Academic Background</label>
                   <div className="relative">
-                    <input
-                      type="text"
+                    <select
                       value={formData.eduBackground}
                       onChange={e => setFormData({ ...formData, eduBackground: e.target.value })}
-                      placeholder="e.g. High School Senior, Graduate"
-                      className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 pl-12 focus:outline-none focus:border-blue-500/50 transition-all placeholder:text-slate-700"
-                    />
-                    <GraduationCap size={18} className="absolute left-4 top-4 text-slate-600" />
+                      className="appearance-none w-full bg-[#FAF8F5] border border-black/10 rounded-[12px] px-4 py-3 pl-10 pr-8 focus:outline-none focus:border-[#1A1A1A] focus:bg-white text-xs font-bold text-[#1A1A1A] transition-all"
+                    >
+                      <option>High School</option>
+                      <option>Undergraduate</option>
+                      <option>Postgraduate</option>
+                    </select>
+                    <GraduationCap size={14} className="absolute left-3.5 top-3.5 text-slate-400" />
                   </div>
                 </div>
 
                 {error && (
-                  <div className="bg-red-500/10 border border-red-500/20 text-red-500 px-4 py-3 rounded-2xl text-xs font-bold animate-shake">
+                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-[12px] text-[11px] font-bold">
                     {error}
                   </div>
                 )}
@@ -258,19 +245,20 @@ export default function WebinarRegistrationPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-bold py-5 rounded-2xl shadow-xl shadow-blue-500/20 flex items-center justify-center gap-3 group transition-all"
+                  className="w-full bg-[#1A1A1A] hover:bg-black disabled:opacity-50 text-white font-bold py-4 rounded-[12px] shadow-sm flex items-center justify-center gap-2 group transition-all"
                 >
                   {isSubmitting ? (
-                    <Loader2 className="animate-spin" size={20} />
+                    <Loader2 className="animate-spin text-white" size={16} />
                   ) : (
                     <>
-                      Register for Free <ChevronRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                      <span className="text-xs uppercase tracking-wider">Register for Free</span>
+                      <ChevronRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
                     </>
                   )}
                 </button>
 
-                <p className="text-[10px] text-center text-slate-600 px-8">
-                  By registering, you agree to our terms of service and consent to receive event-related communications.
+                <p className="text-[9px] text-center text-slate-450 leading-relaxed px-4">
+                  By registering, you consent to receive live-session notifications and link updates from our academic coordinators.
                 </p>
               </form>
             </div>
@@ -279,9 +267,13 @@ export default function WebinarRegistrationPage() {
         </div>
       </main>
 
-      {/* Footer Branding */}
-      <footer className="max-w-7xl mx-auto px-6 py-12 border-t border-white/5 flex items-center justify-between text-slate-600 text-[10px] font-black uppercase tracking-[0.2em]">
-        <div>Powered by Foundrys</div>
+      {/* Footer */}
+      <footer className="max-w-6xl mx-auto px-6 py-8 border-t border-black/5 flex flex-col sm:flex-row items-center justify-between text-slate-400 text-[9px] font-black uppercase tracking-[0.2em] gap-4">
+        <div>CentraCRM System Gateway</div>
+        <div className="flex gap-4">
+          <a href="#" className="hover:text-[#1A1A1A] transition-colors">Privacy</a>
+          <a href="#" className="hover:text-[#1A1A1A] transition-colors">Terms</a>
+        </div>
       </footer>
     </div>
   );

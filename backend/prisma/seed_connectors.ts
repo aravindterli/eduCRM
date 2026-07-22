@@ -162,16 +162,20 @@ async function main() {
     },
     {
       id: 'GoogleAds',
-      name: 'Google Ads Lead Forms',
+      name: 'Google Ads & Lead Forms',
       category: 'Lead Source',
       logo: 'Globe',
       fields: [
+        { name: 'developerToken', label: 'Developer Token', placeholder: 'Google Ads Dev Token', isSensitive: true },
+        { name: 'customerId', label: 'Customer ID (10-digit)', placeholder: '123-456-7890', isSensitive: false },
+        { name: 'accessToken', label: 'OAuth 2.0 Access Token', placeholder: 'ya29.a0A...', isSensitive: true },
         { name: 'webhookKey', label: 'Google Webhook Key / Passkey', placeholder: 'SecretWebhookPasskey', isSensitive: false }
       ],
       instructions: [
-        "Create a Lead Form extension within Google Ads Campaign Manager.",
-        "Configure Webhook settings and set URL to https://your-server.com/api/v1/google-webhook.",
-        "Set Key/Passkey to a secure random string and configure it here to authorize incoming leads."
+        "Go to Google Ads API Center and retrieve your Developer Token.",
+        "Enter your 10-digit Google Ads Customer ID (without dashes).",
+        "Generate a Google OAuth2 access token with Google Ads API access.",
+        "For Lead Forms: Configure webhook settings and set URL to https://your-server.com/api/v1/google-webhook and configure the passkey below."
       ]
     },
     {
@@ -271,6 +275,51 @@ async function main() {
         "Visit [OpenAI Platform API Keys](https://platform.openai.com/api-keys).",
         "Create a new Secret Key and copy it here.",
         "Optional: Navigate to Assistants tab, build an agent customized with your business brochures/instructions, and copy its Assistant ID."
+      ]
+    },
+    {
+      id: 'facebookpages',
+      name: 'Facebook Pages',
+      category: 'Social Media',
+      logo: 'Globe',
+      fields: [
+        { name: 'pageId', label: 'Facebook Page ID', placeholder: 'e.g. 109XXXXXXXX', isSensitive: false },
+        { name: 'accessToken', label: 'Page Access Token', placeholder: 'EAAG...', isSensitive: true }
+      ],
+      instructions: [
+        "Go to developers.facebook.com and create a Business app.",
+        "Generate a long-lived or permanent Page Access Token with: pages_manage_posts, pages_read_engagement.",
+        "Retrieve your Page ID from Facebook Page settings, and configure both fields below."
+      ]
+    },
+    {
+      id: 'instagrambusiness',
+      name: 'Instagram Business',
+      category: 'Social Media',
+      logo: 'Globe',
+      fields: [
+        { name: 'instagramAccountId', label: 'Instagram Business Account ID', placeholder: 'e.g. 178XXXXXXXX', isSensitive: false },
+        { name: 'accessToken', label: 'Meta Access Token (with page/instagram scope)', placeholder: 'EAAG...', isSensitive: true }
+      ],
+      instructions: [
+        "Link your Instagram Professional account to your Facebook Page.",
+        "Retrieve the Instagram Business Account ID from Page settings or Graph API explorer.",
+        "Provide your Instagram Business ID and Meta Access Token below."
+      ]
+    },
+    {
+      id: 'linkedinpages',
+      name: 'LinkedIn Company Pages',
+      category: 'Social Media',
+      logo: 'Globe',
+      fields: [
+        { name: 'organizationId', label: 'LinkedIn Organization ID', placeholder: 'e.g. 248XXXX', isSensitive: false },
+        { name: 'accessToken', label: 'LinkedIn Access Token', placeholder: 'AQA...', isSensitive: true }
+      ],
+      instructions: [
+        "Create an App in the LinkedIn Developer Portal.",
+        "Request access to 'Share on LinkedIn' and 'Community Management API' products.",
+        "Authenticate and copy your access token along with your LinkedIn Organization ID."
       ]
     }
   ];

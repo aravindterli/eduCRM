@@ -196,9 +196,6 @@ export class ReportService {
     if (tenantId) feeWhere.tenantId = tenantId;
     if (dateRange) feeWhere.createdAt = dateRange;
 
-    const paymentWhere: any = { status: 'SUCCESS' };
-    if (tenantId) paymentWhere.tenantId = tenantId;
-    if (dateRange) paymentWhere.createdAt = dateRange;
 
     // 1. Calculate Billed Fee Revenue by Month
     const feeConditions: string[] = ['1=1'];
@@ -272,48 +269,60 @@ export class ReportService {
 
     // 3. Dynamic paid, pending, overdue calculations
     const now = new Date();
-    const [completedFees, pendingFees, overdueFees, totalCollectedAgg] = await Promise.all([
-      prisma.fee.aggregate({
-        where: { ...feeWhere, status: 'COMPLETED' },
-        _count: { id: true },
-        _sum: { amount: true }
-      }),
-      prisma.fee.aggregate({
-        where: {
-          ...feeWhere,
-          status: { not: 'COMPLETED' },
-          OR: [
-            { dueDate: { gte: now } },
-            { dueDate: null }
-          ]
-        },
-        _count: { id: true },
-        _sum: { amount: true }
-      }),
-      prisma.fee.aggregate({
-        where: {
-          ...feeWhere,
-          status: { not: 'COMPLETED' },
-          dueDate: { lt: now }
-        },
-        _count: { id: true },
-        _sum: { amount: true }
-      }),
-      prisma.payment.aggregate({
-        where: paymentWhere,
-        _sum: { amount: true }
-      })
-    ]);
+    
+    // Fetch all fees matching feeWhere, including their successful payments
+    const fees = await prisma.fee.findMany({
+      where: feeWhere,
+      include: {
+        payments: {
+          where: { status: 'SUCCESS' },
+          select: { amount: true }
+        }
+      }
+    });
 
-    const totalRevenue = (completedFees._sum.amount || 0) + (pendingFees._sum.amount || 0) + (overdueFees._sum.amount || 0);
-    const totalCollected = totalCollectedAgg._sum.amount || 0;
-    const totalPending = pendingFees._sum.amount || 0;
-    const totalOverdue = overdueFees._sum.amount || 0;
+
+    let totalRevenue = 0;
+    let totalPending = 0;
+    let totalOverdue = 0;
+    
+    let paidCount = 0;
+    let paidSum = 0;
+    let pendingCount = 0;
+    let pendingSum = 0;
+    let overdueCount = 0;
+    let overdueSum = 0;
+
+    fees.forEach(fee => {
+      totalRevenue += fee.amount;
+      const paidAmount = fee.payments.reduce((sum, p) => sum + p.amount, 0);
+      const unpaidAmount = Math.max(0, fee.amount - paidAmount);
+
+      if (fee.status === 'COMPLETED') {
+        paidCount++;
+        paidSum += fee.amount;
+      } else {
+        const isOverdue = fee.dueDate && fee.dueDate < now;
+        if (isOverdue) {
+          overdueCount++;
+          overdueSum += unpaidAmount;
+          totalOverdue += unpaidAmount;
+        } else {
+          pendingCount++;
+          pendingSum += unpaidAmount;
+          totalPending += unpaidAmount;
+        }
+        // Add the paid portion of this active/partial fee to the paid sum
+        paidSum += paidAmount;
+      }
+    });
+
+    const totalCollected = paidSum;
 
     const feesByStatus = [
-      { status: 'Paid', _count: { id: completedFees._count.id }, _sum: { amount: completedFees._sum.amount || 0 } },
-      { status: 'Pending', _count: { id: pendingFees._count.id }, _sum: { amount: pendingFees._sum.amount || 0 } },
-      { status: 'Overdue', _count: { id: overdueFees._count.id }, _sum: { amount: overdueFees._sum.amount || 0 } }
+      { status: 'Paid', _count: { id: paidCount }, _sum: { amount: paidSum } },
+      { status: 'Pending', _count: { id: pendingCount }, _sum: { amount: pendingSum } },
+      { status: 'Overdue', _count: { id: overdueCount }, _sum: { amount: overdueSum } }
     ];
 
     return {
@@ -520,12 +529,22 @@ export class ReportService {
     const totalCollections = totalCollectionsAgg._sum.amount || 0;
     const avgFeeValue = Math.round(avgFeeAgg._avg.amount || 0);
 
-    // Pipeline value = SUM of fee amounts not yet fully paid
-    const pipelineFees = await prisma.fee.aggregate({
+    // Pipeline value = SUM of fee amounts not yet fully paid (subtracting successful payments)
+    const pipelineFeesRaw = await prisma.fee.findMany({
       where: { ...feeWhere, status: { not: 'COMPLETED' } },
-      _sum: { amount: true },
+      include: {
+        payments: {
+          where: { status: 'SUCCESS' },
+          select: { amount: true }
+        }
+      }
     });
-    const pipelineValue = pipelineFees._sum.amount || 0;
+
+    let pipelineValue = 0;
+    pipelineFeesRaw.forEach(fee => {
+      const paidAmount = fee.payments.reduce((sum, p) => sum + p.amount, 0);
+      pipelineValue += Math.max(0, fee.amount - paidAmount);
+    });
 
     // Monthly revenue (SUCCESS payments grouped by month)
     const monthlyConditions: string[] = [`status = 'SUCCESS'`, `"tenantId" = $1`];

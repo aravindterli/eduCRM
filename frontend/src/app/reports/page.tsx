@@ -21,13 +21,13 @@ import {
 
 // ─── Tab Accent Colors ────────────────────────────────────────────────────────
 const TAB_COLORS = {
-  leads:         { accent: '#6366F1', light: '#EEF2FF', chart1: '#6366F1', chart2: '#A5B4FC' },
+  leads: { accent: '#6366F1', light: '#EEF2FF', chart1: '#6366F1', chart2: '#A5B4FC' },
   communication: { accent: '#0D9488', light: '#F0FDF9', chart1: '#0D9488', chart2: '#5EEAD4' },
-  finance:       { accent: '#059669', light: '#ECFDF5', chart1: '#059669', chart2: '#6EE7B7' },
+  finance: { accent: '#059669', light: '#ECFDF5', chart1: '#059669', chart2: '#6EE7B7' },
   notifications: { accent: '#D97706', light: '#FFFBEB', chart1: '#D97706', chart2: '#FCD34D' },
-  sales:         { accent: '#7C3AED', light: '#F5F3FF', chart1: '#7C3AED', chart2: '#C4B5FD' },
-  campaign:      { accent: '#DC2626', light: '#FEF2F2', chart1: '#DC2626', chart2: '#FCA5A5' },
-  marketing:     { accent: '#0EA5E9', light: '#F0F9FF', chart1: '#0EA5E9', chart2: '#7DD3FC' },
+  sales: { accent: '#7C3AED', light: '#F5F3FF', chart1: '#7C3AED', chart2: '#C4B5FD' },
+  campaign: { accent: '#DC2626', light: '#FEF2F2', chart1: '#DC2626', chart2: '#FCA5A5' },
+  marketing: { accent: '#0EA5E9', light: '#F0F9FF', chart1: '#0EA5E9', chart2: '#7DD3FC' },
 };
 
 const STAGE_LABEL_MAP: Record<string, Record<string, string>> = {
@@ -58,16 +58,16 @@ const STAGE_LABEL_MAP: Record<string, Record<string, string>> = {
 };
 
 // ─── Sector Config Types ──────────────────────────────────────────────────────
-interface FunnelStage   { stage: string; count: number; }
-interface MonthlyPoint  { month: string; value: number; }
-interface SourcePoint   { name: string; value: number; }
-interface TopSource     { source: string; count: number; pct: number; }
-interface PieMixItem    { name: string; value: number; }
-interface RevenuePoint  { month: string; revenue: number; collected: number; }
-interface TxnItem       { person: string; ref: string; amount: string; status: string; date: string; }
-interface SalesPoint    { month: string; sales: number; target: number; }
+interface FunnelStage { stage: string; count: number; }
+interface MonthlyPoint { month: string; value: number; }
+interface SourcePoint { name: string; value: number; }
+interface TopSource { source: string; count: number; pct: number; }
+interface PieMixItem { name: string; value: number; }
+interface RevenuePoint { month: string; revenue: number; collected: number; }
+interface TxnItem { person: string; ref: string; amount: string; status: string; date: string; }
+interface SalesPoint { month: string; sales: number; target: number; }
 interface PipelineStage { stage: string; count: number; value: number; }
-interface AgentItem     { name: string; closed: number; revenue: number; }
+interface AgentItem { name: string; closed: number; revenue: number; }
 
 interface CampaignKpi { label: string; value: string; change: string; up: boolean; icon: any; }
 interface CampaignRow { name: string; channel: string; status: string; sent: number; delivered: number; opened: number; converted: number; }
@@ -354,9 +354,9 @@ type Cfg = SectorCfg;
 // ─── Formatters ───────────────────────────────────────────────────────────────
 const fmtRupee = (v: number) =>
   v >= 10000000 ? `₹${(v / 10000000).toFixed(1)}Cr` :
-  v >= 100000   ? `₹${(v / 100000).toFixed(1)}L`    :
-  v >= 1000     ? `₹${(v / 1000).toFixed(0)}k`      :
-  `₹${v}`;
+    v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` :
+      v >= 1000 ? `₹${(v / 1000).toFixed(0)}k` :
+        `₹${v}`;
 
 const tooltipStyle = {
   contentStyle: { background: '#fff', border: '1px solid #E8E3DC', borderRadius: 10, fontSize: 12, boxShadow: '0 4px 12px rgba(0,0,0,0.08)' },
@@ -370,8 +370,7 @@ function KpiCard({ label, value, change, up, icon: Icon, accent, light }: any) {
         <div className="w-10 h-10 rounded-[10px] flex items-center justify-center" style={{ background: light }}>
           <Icon size={18} style={{ color: accent }} />
         </div>
-        <span className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-          up ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
+        <span className={`flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${up ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
           {up ? <ArrowUpRight size={11} /> : <ArrowDownRight size={11} />}{change}
         </span>
       </div>
@@ -409,7 +408,7 @@ function TabSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {[1,2,3,4].map(i => (
+        {[1, 2, 3, 4].map(i => (
           <div key={i} className="bg-white border border-black/6 rounded-[16px] p-5 h-28">
             <div className="w-10 h-10 rounded-[10px] bg-[#F5F1EB] mb-3" />
             <div className="h-5 bg-[#F5F1EB] rounded w-2/3 mb-2" />
@@ -442,16 +441,16 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
-const PIE_COLORS_FINANCE   = ['#059669', '#6EE7B7', '#A7F3D0', '#D1FAE5'];
-const PIE_COLORS_NOTIF     = ['#D97706', '#FBBF24', '#FCD34D', '#FDE68A', '#FEF3C7'];
-const PIE_COLORS_CAMPAIGN  = ['#0D9488', '#6366F1', '#D97706'];
+const PIE_COLORS_FINANCE = ['#059669', '#6EE7B7', '#A7F3D0', '#D1FAE5'];
+const PIE_COLORS_NOTIF = ['#D97706', '#FBBF24', '#FCD34D', '#FDE68A', '#FEF3C7'];
+const PIE_COLORS_CAMPAIGN = ['#0D9488', '#6366F1', '#D97706'];
 const PIE_COLORS_MARKETING = ['#0EA5E9', '#6366F1', '#0D9488', '#059669', '#7C3AED'];
-const PIE_COLORS_COMM      = ['#0D9488', '#5EEAD4', '#6366F1', '#A5B4FC', '#D97706', '#FCD34D'];
+const PIE_COLORS_COMM = ['#0D9488', '#5EEAD4', '#6366F1', '#A5B4FC', '#D97706', '#FCD34D'];
 
 // ─── Helper: aggregate daily leads → monthly ─────────────────────────────────
 function dailyToMonthly(dailyLeads: { date: string; count: number }[]): { month: string; value: number }[] {
   const monthMap: Record<string, number> = {};
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   dailyLeads.forEach(d => {
     const m = months[new Date(d.date).getMonth()];
     monthMap[m] = (monthMap[m] || 0) + d.count;
@@ -619,10 +618,10 @@ function FinanceReport({ cfg, financeData, loading }: { cfg: Cfg; financeData: a
   }));
 
   const kpis = [
-    { label: cfg.revenueLabel,   value: fmtRupee(totRevenue),     change: '+18%', up: true,  icon: DollarSign },
-    { label: cfg.collectedLabel, value: fmtRupee(totCollected),   change: '+12%', up: true,  icon: CheckCircle },
-    { label: cfg.pendingLabel,   value: fmtRupee(totPending),     change: '-5%',  up: false, icon: Clock },
-    { label: cfg.overdueLabel,   value: fmtRupee(totOverdue),     change: '-2%',  up: true,  icon: AlertCircle },
+    { label: cfg.revenueLabel, value: fmtRupee(totRevenue), change: '+18%', up: true, icon: DollarSign },
+    { label: cfg.collectedLabel, value: fmtRupee(totCollected), change: '+12%', up: true, icon: CheckCircle },
+    { label: cfg.pendingLabel, value: fmtRupee(totPending), change: '-5%', up: false, icon: Clock },
+    { label: cfg.overdueLabel, value: fmtRupee(totOverdue), change: '0%', up: true, icon: AlertCircle },
   ];
 
   return (
@@ -641,8 +640,8 @@ function FinanceReport({ cfg, financeData, loading }: { cfg: Cfg; financeData: a
                   <XAxis dataKey="month" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" tickFormatter={fmtRupee} />
                   <Tooltip {...tooltipStyle} formatter={(v: any) => fmtRupee(Number(v))} />
-                  <Bar dataKey="revenue"   name="Billed"    fill={C.chart2} radius={[4,4,0,0]} barSize={12} />
-                  <Bar dataKey="collected" name="Collected" fill={C.chart1} radius={[4,4,0,0]} barSize={12} />
+                  <Bar dataKey="revenue" name="Billed" fill={C.chart2} radius={[4, 4, 0, 0]} barSize={12} />
+                  <Bar dataKey="collected" name="Collected" fill={C.chart1} radius={[4, 4, 0, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -742,7 +741,7 @@ function SalesReport({ cfg, salesData, nurturingColumns, loading }: { cfg: Cfg; 
                   <XAxis dataKey="month" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" tickFormatter={fmtRupee} />
                   <Tooltip {...tooltipStyle} formatter={(v: any) => fmtRupee(Number(v))} />
-                  <Bar dataKey="revenue" name="Revenue" fill={C.chart1} radius={[4,4,0,0]} barSize={16} />
+                  <Bar dataKey="revenue" name="Revenue" fill={C.chart1} radius={[4, 4, 0, 0]} barSize={16} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -757,7 +756,7 @@ function SalesReport({ cfg, salesData, nurturingColumns, loading }: { cfg: Cfg; 
                 return (
                   <div key={s.stage}>
                     <div className="flex justify-between text-[12px] mb-1.5">
-                       <span className="font-semibold text-[#1A1A1A]">{getStageLabel(s.stage)}</span>
+                      <span className="font-semibold text-[#1A1A1A]">{getStageLabel(s.stage)}</span>
                       <div className="flex items-center gap-3">
                         <span className="text-[#999]">{s.count} {cfg.dealLabel}</span>
                         <span className="font-bold" style={{ color: C.accent }}>{fmtRupee(s.value)}</span>
@@ -814,10 +813,10 @@ function CommunicationReport({ commData, loading }: { commData: any; loading: bo
   const recentLogs: any[] = commData?.recentLogs ?? [];
 
   const commIcon: Record<string, React.ReactNode> = {
-    email:    <Mail size={13} style={{ color: C.accent }} />,
-    call:     <Phone size={13} style={{ color: C.accent }} />,
+    email: <Mail size={13} style={{ color: C.accent }} />,
+    call: <Phone size={13} style={{ color: C.accent }} />,
     whatsapp: <MessageSquare size={13} style={{ color: C.accent }} />,
-    sms:      <Bell size={13} style={{ color: C.accent }} />,
+    sms: <Bell size={13} style={{ color: C.accent }} />,
   };
   const statusBadge = (s: string) => {
     const lower = s?.toLowerCase();
@@ -830,10 +829,10 @@ function CommunicationReport({ commData, loading }: { commData: any; loading: bo
   const totalSent = byChannel.reduce((a, b) => a + b.sent, 0);
 
   const kpiCards = [
-    { label: 'Messages Sent',  value: kpis ? kpis.totalSent.toLocaleString() : '—',    change: '+22%', up: true, icon: MessageSquare },
-    { label: 'Calls Logged',   value: kpis ? kpis.callsLogged.toLocaleString() : '—',  change: '+11%', up: true, icon: Phone },
-    { label: 'Email',          value: byChannel.find(c => c.channel === 'EMAIL')?.sent?.toLocaleString() ?? '0', change: '+8%', up: true, icon: Mail },
-    { label: 'WhatsApp',       value: byChannel.find(c => c.channel === 'WHATSAPP')?.sent?.toLocaleString() ?? '0', change: '+18%', up: true, icon: Zap },
+    { label: 'Messages Sent', value: kpis ? kpis.totalSent.toLocaleString() : '—', change: '+22%', up: true, icon: MessageSquare },
+    { label: 'Calls Logged', value: kpis ? kpis.callsLogged.toLocaleString() : '—', change: '+11%', up: true, icon: Phone },
+    { label: 'Email', value: byChannel.find(c => c.channel === 'EMAIL')?.sent?.toLocaleString() ?? '0', change: '+8%', up: true, icon: Mail },
+    { label: 'WhatsApp', value: byChannel.find(c => c.channel === 'WHATSAPP')?.sent?.toLocaleString() ?? '0', change: '+18%', up: true, icon: Zap },
   ];
 
   return (
@@ -852,8 +851,8 @@ function CommunicationReport({ commData, loading }: { commData: any; loading: bo
                   <XAxis dataKey="day" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <Tooltip {...tooltipStyle} />
-                  <Bar dataKey="messages" name="Messages" fill={C.chart1} radius={[4,4,0,0]} barSize={12} />
-                  <Bar dataKey="calls"    name="Calls"    fill={C.chart2} radius={[4,4,0,0]} barSize={12} />
+                  <Bar dataKey="messages" name="Messages" fill={C.chart1} radius={[4, 4, 0, 0]} barSize={12} />
+                  <Bar dataKey="calls" name="Calls" fill={C.chart2} radius={[4, 4, 0, 0]} barSize={12} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -925,15 +924,15 @@ function NotificationsReport({ notifData, loading }: { notifData: any; loading: 
   const recentBroadcasts: any[] = notifData?.recentBroadcasts ?? [];
 
   const kpiCards = [
-    { label: 'Sent',      value: kpis ? kpis.totalSent.toLocaleString() : '—',      change: '+30%', up: true,  icon: Bell },
-    { label: 'Delivered', value: kpis ? kpis.totalDelivered.toLocaleString() : '—', change: '+29%', up: true,  icon: CheckCircle },
-    { label: 'Pending',   value: kpis ? kpis.totalPending.toLocaleString() : '—',   change: '',     up: true,  icon: Eye },
-    { label: 'Failed',    value: kpis ? kpis.totalFailed.toLocaleString() : '—',    change: '-8%',  up: true,  icon: AlertCircle },
+    { label: 'Sent', value: kpis ? kpis.totalSent.toLocaleString() : '—', change: '+30%', up: true, icon: Bell },
+    { label: 'Delivered', value: kpis ? kpis.totalDelivered.toLocaleString() : '—', change: '+29%', up: true, icon: CheckCircle },
+    { label: 'Pending', value: kpis ? kpis.totalPending.toLocaleString() : '—', change: '', up: true, icon: Eye },
+    { label: 'Failed', value: kpis ? kpis.totalFailed.toLocaleString() : '—', change: '-8%', up: true, icon: AlertCircle },
   ];
 
   const statusColor = (s: string) => {
-    if (s === 'SENT')    return 'bg-emerald-50 text-emerald-700';
-    if (s === 'FAILED')  return 'bg-red-50 text-red-600';
+    if (s === 'SENT') return 'bg-emerald-50 text-emerald-700';
+    if (s === 'FAILED') return 'bg-red-50 text-red-600';
     if (s === 'PENDING') return 'bg-amber-50 text-amber-700';
     return 'bg-[#F5F1EB] text-[#888]';
   };
@@ -954,7 +953,7 @@ function NotificationsReport({ notifData, loading }: { notifData: any; loading: 
                   <XAxis dataKey="day" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <YAxis fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                   <Tooltip {...tooltipStyle} />
-                  <Line type="monotone" dataKey="sent"      name="Sent"      stroke="#E8D5B0" strokeWidth={2}   dot={false} />
+                  <Line type="monotone" dataKey="sent" name="Sent" stroke="#E8D5B0" strokeWidth={2} dot={false} />
                   <Line type="monotone" dataKey="delivered" name="Delivered" stroke={C.chart1} strokeWidth={2.5} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
@@ -1013,14 +1012,14 @@ function CampaignReport({ cfg }: { cfg: Cfg }) {
   const C = TAB_COLORS.campaign;
   const channelBadge: Record<string, string> = {
     WhatsApp: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-    Email:    'bg-blue-50 text-blue-700 border-blue-100',
-    SMS:      'bg-amber-50 text-amber-700 border-amber-100',
+    Email: 'bg-blue-50 text-blue-700 border-blue-100',
+    SMS: 'bg-amber-50 text-amber-700 border-amber-100',
   };
   const statusBadge: Record<string, string> = {
-    COMPLETED:   'bg-emerald-50 text-emerald-700',
+    COMPLETED: 'bg-emerald-50 text-emerald-700',
     IN_PROGRESS: 'bg-blue-50 text-blue-700',
-    SCHEDULED:   'bg-violet-50 text-violet-700',
-    DRAFT:       'bg-[#F5F1EB] text-[#888]',
+    SCHEDULED: 'bg-violet-50 text-violet-700',
+    DRAFT: 'bg-[#F5F1EB] text-[#888]',
   };
   return (
     <div className="space-y-6">
@@ -1081,7 +1080,7 @@ function CampaignReport({ cfg }: { cfg: Cfg }) {
                   <tr key={i} className="hover:bg-[#F9F7F4] transition-colors">
                     <td className="py-3 font-semibold text-[#1A1A1A]">{row.name}</td>
                     <td className="py-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${channelBadge[row.channel] ?? channelBadge.Email}`}>{row.channel}</span></td>
-                    <td className="py-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${statusBadge[row.status] ?? statusBadge.DRAFT}`}>{row.status.replace('_',' ')}</span></td>
+                    <td className="py-3"><span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${statusBadge[row.status] ?? statusBadge.DRAFT}`}>{row.status.replace('_', ' ')}</span></td>
                     <td className="py-3 text-[#555]">{row.sent.toLocaleString()}</td>
                     <td className="py-3 text-[#555]">{row.delivered.toLocaleString()}</td>
                     <td className="py-3 text-[#555]">{row.opened.toLocaleString()}</td>
@@ -1125,11 +1124,11 @@ function MarketingReport({ cfg }: { cfg: Cfg }) {
               <BarChart data={cfg.marketingMonthlySpendLeads} barGap={4}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#F0EDE8" vertical={false} />
                 <XAxis dataKey="month" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
-                <YAxis yAxisId="left"  fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" tickFormatter={fmtRupee} />
+                <YAxis yAxisId="left" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" tickFormatter={fmtRupee} />
                 <YAxis yAxisId="right" orientation="right" fontSize={10} tickLine={false} axisLine={false} stroke="#BBB" />
                 <Tooltip {...tooltipStyle} />
-                <Bar yAxisId="left"  dataKey="spend" name="Spend"      fill={C.chart2} radius={[4,4,0,0]} barSize={12} />
-                <Bar yAxisId="right" dataKey="leads" name={leadLabel}  fill={C.chart1} radius={[4,4,0,0]} barSize={12} />
+                <Bar yAxisId="left" dataKey="spend" name="Spend" fill={C.chart2} radius={[4, 4, 0, 0]} barSize={12} />
+                <Bar yAxisId="right" dataKey="leads" name={leadLabel} fill={C.chart1} radius={[4, 4, 0, 0]} barSize={12} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -1225,17 +1224,17 @@ export default function ReportsPage() {
       fetchStagesAndColumns();
     }
   }, [dateRange, fetchFunnel, fetchLeadStats, fetchFinance, fetchPrograms, fetchCounselors,
-      fetchAgentPerformance, fetchSales, fetchCommunication, fetchNotifications,
-      nurturingColumns.length, fetchStagesAndColumns]);
+    fetchAgentPerformance, fetchSales, fetchCommunication, fetchNotifications,
+    nurturingColumns.length, fetchStagesAndColumns]);
 
   const TABS: { id: TabId; label: string; icon: any }[] = [
-    { id: 'leads',         label: cfg.leadsTab,     icon: Users },
-    { id: 'communication', label: 'Communication',  icon: MessageSquare },
-    { id: 'sales',         label: cfg.salesTab,     icon: TrendingUp },
-    { id: 'finance',       label: cfg.financeTab,   icon: DollarSign },
-    { id: 'notifications', label: 'Notifications',  icon: Bell },
-    { id: 'campaign',      label: 'Campaigns',      icon: Radio },
-    { id: 'marketing',     label: 'Marketing',      icon: Globe },
+    { id: 'leads', label: cfg.leadsTab, icon: Users },
+    { id: 'communication', label: 'Communication', icon: MessageSquare },
+    { id: 'sales', label: cfg.salesTab, icon: TrendingUp },
+    { id: 'finance', label: cfg.financeTab, icon: DollarSign },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'campaign', label: 'Campaigns', icon: Radio },
+    { id: 'marketing', label: 'Marketing', icon: Globe },
   ];
 
   const handleExportPdf = useCallback(async () => {
@@ -1319,9 +1318,8 @@ export default function ReportsPage() {
           const active = activeTab === tab.id;
           return (
             <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-[9px] text-[13px] font-semibold whitespace-nowrap transition-all duration-200 flex-shrink-0 border ${
-                active ? 'bg-white text-[#1A1A1A] border-black/8 shadow-sm' : 'text-[#999] border-transparent hover:text-[#555] hover:bg-white/60'
-              }`}>
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-[9px] text-[13px] font-semibold whitespace-nowrap transition-all duration-200 flex-shrink-0 border ${active ? 'bg-white text-[#1A1A1A] border-black/8 shadow-sm' : 'text-[#999] border-transparent hover:text-[#555] hover:bg-white/60'
+                }`}>
               <tab.icon size={14} />
               {tab.label}
             </button>
@@ -1331,13 +1329,13 @@ export default function ReportsPage() {
 
       {/* ── Tab Content ── */}
       <div ref={contentRef}>
-        {activeTab === 'leads'         && <LeadGenReport      cfg={cfg} sector={sector} funnelData={funnelData} leadStats={leadStats} loading={loadingFunnel || loadingLeadStats} />}
+        {activeTab === 'leads' && <LeadGenReport cfg={cfg} sector={sector} funnelData={funnelData} leadStats={leadStats} loading={loadingFunnel || loadingLeadStats} />}
         {activeTab === 'communication' && <CommunicationReport commData={commData} loading={loadingComm} />}
-        {activeTab === 'finance'       && <FinanceReport       cfg={cfg} financeData={financeData} loading={loadingFinance} />}
+        {activeTab === 'finance' && <FinanceReport cfg={cfg} financeData={financeData} loading={loadingFinance} />}
         {activeTab === 'notifications' && <NotificationsReport notifData={notifData} loading={loadingNotif} />}
-        {activeTab === 'sales'         && <SalesReport         cfg={cfg} salesData={salesData} nurturingColumns={nurturingColumns} loading={loadingSales} />}
-        {activeTab === 'campaign'      && <CampaignReport      cfg={cfg} />}
-        {activeTab === 'marketing'     && <MarketingReport     cfg={cfg} />}
+        {activeTab === 'sales' && <SalesReport cfg={cfg} salesData={salesData} nurturingColumns={nurturingColumns} loading={loadingSales} />}
+        {activeTab === 'campaign' && <CampaignReport cfg={cfg} />}
+        {activeTab === 'marketing' && <MarketingReport cfg={cfg} />}
       </div>
     </MainLayout>
   );

@@ -434,7 +434,7 @@ export const googleAuthRedirect = async (req: Request, res: Response) => {
     }
 
     const redirectUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(creds.clientId)}&redirect_uri=${encodeURIComponent(creds.redirectUri)}&response_type=code&scope=https://www.googleapis.com/auth/calendar&state=${encodeURIComponent(tenantId)}&access_type=offline&prompt=consent`;
-    
+
     res.redirect(redirectUrl);
   } catch (error: any) {
     res.status(400).json({ message: `Google Auth redirection failed: ${error.message}` });

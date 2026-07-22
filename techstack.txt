@@ -1,0 +1,24 @@
+BackendStack
+Language/Runtime: TypeScript / Node.js
+WebFramework: Express.js
+DatabaseAndORM: PostgreSQL with PrismaORM
+RealtimeCommunication: Socket.io
+Authentication: JsonWebToken (JWT) & Bcrypt.js
+BackgroundJobs: NodeCron
+APIReference: SwaggerUIExpress
+ThirdPartyIntegrations: Stripe, Razorpay, Twilio, Nodemailer, PDFKit, and SheetJS (xlsx)
+FrontendStack
+Framework: Next.js / React
+Language: TypeScript
+Styling: TailwindCSS
+StateManagement: Zustand
+DataFetching: ReactQuery (TanStack Query)
+FormHandling: ReactHookForm & Zod
+RealtimeCommunication: Socket.io Client
+ChartsAndVisualization: Recharts
+Animations: FramerMotion
+Telephony: Twilio Voice SDK
+PDFAndQR: JsPDF, Html2Canvas, and QrcodeReact
+HTTPClient: Axios
+InfrastructureAndRouting
+ReverseProxy: CaddyServer (used to proxy API requests to port 5000 and all other web requests to port 3002).

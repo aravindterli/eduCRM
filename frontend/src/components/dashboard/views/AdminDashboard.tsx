@@ -10,6 +10,7 @@ import {
 import {
   ChevronDown, Award, TrendingUp, Users, ChevronLeft, ChevronRight,
   Target, DollarSign, Activity, CheckCircle2, XCircle, AlertCircle,
+  IndianRupeeIcon,
 } from 'lucide-react';
 import { useLeadStore, defaultColumns } from '@/store/useLeadStore';
 import { useReportStore } from '@/store/useReportStore';
@@ -202,8 +203,8 @@ const EmptyState: React.FC<{ title: string; description: string; type?: 'chart' 
   <div className="flex flex-col items-center justify-center text-center p-8 h-full w-full min-h-[160px] rounded-[12px] bg-black/[0.01] border border-dashed border-black/10 animate-in fade-in duration-300">
     <div className="w-10 h-10 mb-3 rounded-full bg-black/5 flex items-center justify-center">
       {type === 'pie' ? <Award size={18} className="text-black/20" /> :
-       type === 'table' ? <Users size={18} className="text-black/20" /> :
-       <TrendingUp size={18} className="text-black/20" />}
+        type === 'table' ? <Users size={18} className="text-black/20" /> :
+          <TrendingUp size={18} className="text-black/20" />}
     </div>
     <h5 className="text-[11px] font-black uppercase tracking-[0.15em] text-[#1A1A1A] mb-1">{title}</h5>
     <p className="text-[10px] font-semibold text-slate-400 max-w-[240px] leading-relaxed">{description}</p>
@@ -300,22 +301,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const wonDealsCount = useMemo(() =>
     leadStats?.leadsByStage?.reduce((acc: number, item: any) =>
       WON_STAGES.includes(item.stage) ? acc + (item._count?.id || 0) : acc
-    , 0) || 0,
-  [leadStats]);
+      , 0) || 0,
+    [leadStats]);
 
   const lostDealsCount = useMemo(() =>
     leadStats?.leadsByStage?.find((s: any) => s.stage === 'LOST')?._count?.id || 0,
-  [leadStats]);
+    [leadStats]);
 
   const totalStageCount = useMemo(() =>
     leadStats?.leadsByStage?.reduce((acc: number, item: any) => acc + (item._count?.id || 0), 0) || 0,
-  [leadStats]);
+    [leadStats]);
 
   const openDealsCount = useMemo(() =>
     leadStats?.leadsByStage?.reduce((acc: number, item: any) =>
       !TERMINAL_STAGES.includes(item.stage) ? acc + (item._count?.id || 0) : acc
-    , 0) || 0,
-  [leadStats]);
+      , 0) || 0,
+    [leadStats]);
 
   const winRatePercent = totalStageCount > 0
     ? ((wonDealsCount / totalStageCount) * 100).toFixed(1)
@@ -419,7 +420,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Distinct sources from leadsBySource
   const allSources = useMemo(() =>
     [...new Set((leadStats?.leadsBySource || []).map((s: any) => s.leadSource).filter(Boolean))] as string[],
-  [leadStats]);
+    [leadStats]);
 
   const dealsList = useMemo(() => {
     let filtered = [...(leads || [])];
@@ -470,8 +471,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       label: labels.totalRevenue,
       value: formatCurrency(metrics.revenue || 0),
       sub: `${metrics.collectionRate || 0}% collection rate`,
-      icon: DollarSign,
-      color: '#22c55e',
+      icon: IndianRupeeIcon,
+      color: '#030303ff',
     },
     {
       label: labels.convertedLeads,
@@ -552,14 +553,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="grid grid-cols-4 gap-4">
                 {statCards.map((card, idx) => (
                   <div key={`${card.label}-${idx}`} className="p-4 rounded-[16px] bg-white border border-black/10 shadow-sm hover:border-black/20 transition-all group">
-                    <div className="flex items-start justify-between mb-3">
+                    {/* <div className="flex items-start justify-between mb-3">
                       <div
                         className="w-8 h-8 rounded-[10px] flex items-center justify-center"
                         style={{ backgroundColor: card.color + '15' }}
                       >
                         <card.icon size={15} style={{ color: card.color }} />
                       </div>
-                    </div>
+                    </div> */}
                     <p className="text-[10px] font-bold text-slate-500 mb-0.5">{card.label}</p>
                     <p className="text-xl font-black text-[#1A1A1A] leading-none mb-1">{card.value}</p>
                     <p className="text-[9px] font-semibold text-slate-400">{card.sub}</p>
@@ -803,7 +804,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <Tooltip contentStyle={tooltipStyle} />
                         <Legend wrapperStyle={{ fontSize: 9 }} />
                         {stageConfig.map((col: any) => (
-                           <Bar key={col.stage} dataKey={col.label} stackId="a" fill={STAGE_HEX[col.stage] || '#64748b'} />
+                          <Bar key={col.stage} dataKey={col.label} stackId="a" fill={STAGE_HEX[col.stage] || '#64748b'} />
                         ))}
                       </RechartsBarChart>
                     </ResponsiveContainer>

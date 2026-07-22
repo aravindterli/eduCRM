@@ -10,7 +10,7 @@ export class CommunicationService {
 
   // ─── Email ───────────────────────────────────────────────────────────────────
 
-  async sendEmail(tenantId: string, to: string, templateKey: string, data: any, leadId?: string, templateId?: string) {
+  async sendEmail(tenantId: string, to: string, templateKey: string, data: any, leadId?: string, templateId?: string, notificationId?: string) {
     console.log(`[Email] Dispatching ${templateKey} to ${to} for tenant ${tenantId}...`);
 
     try {
@@ -47,8 +47,31 @@ export class CommunicationService {
       }
 
       const formattedSubject = this.formatTemplate(subject, data);
-      const formattedContent = this.formatTemplate(bodyText, data);
-      const html = this.getBaseTemplate(formattedSubject, formattedContent);
+      let formattedContent = this.formatTemplate(bodyText, data);
+
+      // Auto-link raw URLs in the content before building the HTML
+      formattedContent = this.autoLink(formattedContent);
+
+      let html = this.getBaseTemplate(formattedSubject, formattedContent);
+
+      if (notificationId) {
+        const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
+        const trackingPixel = `<img src="${backendUrl}/api/v1/marketing/track/open/${notificationId}" width="1" height="1" style="display:none;" />`;
+        if (html.includes('</body>')) {
+          html = html.replace('</body>', `${trackingPixel}</body>`);
+        } else {
+          html += trackingPixel;
+        }
+
+        const linkRegex = /href\s*=\s*["'](https?:\/\/[^"']+)["']/gi;
+        html = html.replace(linkRegex, (match, url) => {
+          if (url.includes('/track/open/') || url.includes('/track/click/')) {
+            return match;
+          }
+          const trackingUrl = `${backendUrl}/api/v1/marketing/track/click/${notificationId}?url=${encodeURIComponent(url)}`;
+          return `href="${trackingUrl}"`;
+        });
+      }
 
       let fromAddress = smtpCreds.from;
       if (data && data.fromName) {
@@ -555,6 +578,22 @@ CentraCRM`;
       .replace(/{{(\w+)}}/g, (match, key) => {
         return data[key] !== undefined ? data[key] : match;
       });
+  }
+
+  private autoLink(text: string): string {
+    const regex = /(<a\b[^>]*>[\s\S]*?<\/a>|<[^>]+>)|(https?:\/\/[^\s<>]+)/gi;
+    return text.replace(regex, (match, htmlTag, url) => {
+      if (htmlTag) return htmlTag;
+
+      let cleanedUrl = url;
+      let trailing = '';
+      const matchPunct = url.match(/([.,?!;:)]+)$/);
+      if (matchPunct) {
+        cleanedUrl = url.substring(0, url.length - matchPunct[0].length);
+        trailing = matchPunct[0];
+      }
+      return `<a href="${cleanedUrl}" style="color: #6366F1; text-decoration: underline;" target="_blank">${cleanedUrl}</a>${trailing}`;
+    });
   }
 }
 

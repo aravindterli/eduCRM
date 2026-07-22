@@ -1,6 +1,7 @@
 import prisma from '../config/prisma';
 import CommunicationService from './communication.service';
 import NotificationService from './notification.service';
+import { getSocket } from '../src/config/socket';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // NOTIFICATION DISPATCHER SERVICE
@@ -71,6 +72,8 @@ class NotificationDispatcherService {
           data: { status: 'SENT', sentAt: new Date() },
         });
         console.log(`[Dispatcher] ✅ ${n.channel} → ${n.contactInfo || n.recipientId} (${n.trigger})`);
+        // Update campaign progress counter
+        if (n.marketingCampaignId) await this.updateCampaignProgress(n.marketingCampaignId, n.tenantId, 'sent');
       } else {
         throw new Error(result.error || 'Unknown dispatch error');
       }
@@ -86,16 +89,76 @@ class NotificationDispatcherService {
         },
       });
       console.error(`[Dispatcher] ❌ ${n.channel} → ${n.contactInfo || n.recipientId}: ${err.message} (retry ${newRetryCount}/${MAX_RETRIES})`);
+      // Update campaign failure counter only on final failure
+      if (isFinal && n.marketingCampaignId) await this.updateCampaignProgress(n.marketingCampaignId, n.tenantId, 'failed');
+    }
+  }
+
+  // ─── CAMPAIGN PROGRESS TRACKER ────────────────────────────────────────────
+  private async updateCampaignProgress(campaignId: string, tenantId: string, outcome: 'sent' | 'failed') {
+    try {
+      if (outcome === 'sent') {
+        await (prisma as any).marketingCampaign.update({
+          where: { id: campaignId },
+          data: { sentCount: { increment: 1 } },
+        });
+      } else {
+        await (prisma as any).marketingCampaign.update({
+          where: { id: campaignId },
+          data: { failedCount: { increment: 1 } },
+        });
+      }
+
+      const campaign = await (prisma as any).marketingCampaign.findUnique({
+        where: { id: campaignId },
+        select: { sentCount: true, failedCount: true, targetCount: true, status: true },
+      });
+      if (!campaign) return;
+
+      const pending = await (prisma as any).scheduledNotification.count({
+        where: { marketingCampaignId: campaignId, status: { in: ['PENDING', 'PROCESSING'] } },
+      });
+
+      const io = getSocket();
+
+      if (pending === 0 && campaign.status === 'IN_PROGRESS') {
+        await (prisma as any).marketingCampaign.update({
+          where: { id: campaignId },
+          data: { status: 'COMPLETED', completedAt: new Date() },
+        });
+        if (io) {
+          io.to(`tenant:${tenantId}`).emit('campaign:completed', {
+            campaignId,
+            sent: campaign.sentCount,
+            failed: campaign.failedCount,
+            total: campaign.targetCount,
+          });
+        }
+        console.log(`[Dispatcher] 🎉 Campaign ${campaignId} COMPLETED. Sent: ${campaign.sentCount}, Failed: ${campaign.failedCount}`);
+      } else {
+        if (io) {
+          io.to(`tenant:${tenantId}`).emit('campaign:progress', {
+            campaignId,
+            sent: campaign.sentCount,
+            failed: campaign.failedCount,
+            pending,
+            total: campaign.targetCount,
+          });
+        }
+      }
+    } catch (err: any) {
+      console.error(`[Dispatcher] Campaign progress update error for ${campaignId}:`, err.message);
     }
   }
 
   // ─── CHANNEL SENDERS ──────────────────────────────────────────────────────
 
+
   private async sendEmail(n: any, payload: Record<string, any>) {
     const to = n.contactInfo;
     if (!to) return { success: false, error: 'No email address' };
     const templateKey = n.templateKey || n.templateId || 'generic';
-    return CommunicationService.sendEmail(n.tenantId, to, templateKey, payload, n.leadId ?? undefined);
+    return CommunicationService.sendEmail(n.tenantId, to, templateKey, payload, n.leadId ?? undefined, n.templateId ?? undefined, n.id);
   }
 
   private async sendSMS(n: any, payload: Record<string, any>) {

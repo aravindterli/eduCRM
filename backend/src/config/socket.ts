@@ -29,6 +29,13 @@ export const initSocket = (server: HttpServer) => {
 
       // Join private user room (used for notifications)
       socket.join(userId);
+
+      // Join tenant room (used for campaign progress broadcasts)
+      if (decoded.tenantId) {
+        socket.join(`tenant:${decoded.tenantId}`);
+        console.log(`[Socket] User ${userId} joined tenant room: tenant:${decoded.tenantId}`);
+      }
+
       console.log(`[Socket] User ${userId} connected and joined room`);
 
       // ── Chat: join all conversation rooms this user belongs to ─────────
@@ -99,3 +106,6 @@ export const emitToUser = (userId: string, event: string, data: any) => {
     io.to(userId).emit(event, data);
   }
 };
+
+/** Null-safe socket accessor — returns null instead of throwing if not yet initialized */
+export const getSocket = (): Server | null => io ?? null;

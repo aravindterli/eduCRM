@@ -4,6 +4,7 @@ import CommunicationService from './communication.service';
 import BackupService from './backup.service';
 import NotificationService from './notification.service';
 import NotificationDispatcherService from './notificationDispatcher.service';
+import SocialService from './social.service';
 import { getISTStartOfDay, getISTEndOfDay } from '../utils/date';
 
 
@@ -23,6 +24,8 @@ export class SchedulerService {
     this.scheduleFeeDueReminders();       // F2 / L11
     this.scheduleDailySummaries();        // T6 / C6
     this.scheduleWeeklyFinanceReport();   // F5
+    this.scheduleSocialAnalyticsSync();   // Social Media Analytics
+    this.scheduleAdCampaignMetricsSync(); // Paid Ad Campaign Metrics
   }
 
   private scheduleDailyReminders() {
@@ -353,6 +356,69 @@ export class SchedulerService {
         });
       }
     }, { timezone: 'Asia/Kolkata' });
+  }
+
+  // ─── SOCIAL ANALYTICS SYNC — every 6 hours ──────────────────────────────
+  private scheduleSocialAnalyticsSync() {
+    cron.schedule('0 0,6,12,18 * * *', async () => {
+      console.log('[Scheduler] Running Social Media Analytics Sync');
+      try {
+        const campaigns = await (prisma as any).marketingCampaign.findMany({
+          where: {
+            campaignKind: 'SOCIAL',
+            status: 'PUBLISHED',
+            updatedAt: { gte: new Date(Date.now() - 30 * 24 * 60 * 60_000) },
+          },
+          select: { id: true, tenantId: true },
+        });
+
+        for (const campaign of campaigns) {
+          try {
+            await SocialService.syncCampaignAnalytics(campaign.tenantId, campaign.id);
+          } catch (err: any) {
+            console.error(`[Scheduler] Social sync failed for campaign ${campaign.id}:`, err.message);
+          }
+        }
+
+        console.log(`[Scheduler] ✅ Social analytics synced for ${campaigns.length} campaigns`);
+      } catch (err: any) {
+        console.error('[Scheduler] Social analytics sync job error:', err.message);
+      }
+    }, { timezone: 'Asia/Kolkata' });
+
+    console.log('[Scheduler] ✅ Social analytics sync running (every 6 hours)');
+  }
+
+  // ─── AD CAMPAIGN METRICS SYNC — every 6 hours ──────────────────────────────
+  private scheduleAdCampaignMetricsSync() {
+    cron.schedule('0 1,7,13,19 * * *', async () => {
+      console.log('[Scheduler] Running Ad Campaign Metrics Sync Job');
+      try {
+        const campaigns = await (prisma as any).adCampaign.findMany({
+          where: {
+            status: 'ACTIVE',
+            externalCampaignId: { not: null },
+          },
+          select: { id: true, tenantId: true },
+        });
+
+        // Use dynamic import to avoid potential circular dependencies
+        const AdCampaignService = require('./adCampaign.service').default;
+        for (const campaign of campaigns) {
+          try {
+            await AdCampaignService.syncMetrics(campaign.tenantId, campaign.id);
+          } catch (err: any) {
+            console.error(`[Scheduler] Ad metrics sync failed for campaign ${campaign.id}:`, err.message);
+          }
+        }
+
+        console.log(`[Scheduler] ✅ Ad campaign metrics synced for ${campaigns.length} active campaigns`);
+      } catch (err: any) {
+        console.error('[Scheduler] Ad campaign metrics sync job error:', err.message);
+      }
+    }, { timezone: 'Asia/Kolkata' });
+
+    console.log('[Scheduler] ✅ Ad campaign metrics sync running (every 6 hours)');
   }
 }
 

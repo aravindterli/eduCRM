@@ -53,6 +53,8 @@ model Tenant {
   formTemplates          FormTemplate[]
   chatConversations      ChatConversation[]
   chatMessages           ChatMessage[]
+  socialCampaignAnalytics SocialCampaignAnalytics[]
+  adCampaigns             AdCampaign[]
 
   // Billing Fields
   subscriptionStatus     String   @default("ACTIVE") // ACTIVE, TRIAL, SUSPENDED
@@ -165,20 +167,44 @@ model Campaign {
 }
 
 model MarketingCampaign {
-  id             String    @id @default(uuid())
-  tenantId       String
-  name           String
-  channel        String
-  source         String?
-  templateId     String?
+  id              String    @id @default(uuid())
+  tenantId        String
+  name            String
+  campaignKind    String    @default("DIRECT")    // DIRECT | SOCIAL
+  channel         String                           // EMAIL | SMS | WHATSAPP | MULTI (DIRECT) / N/A (SOCIAL)
+  source          String?
+  templateId      String?
   audienceFilters Json?
-  scheduledAt    DateTime?
-  status         String    @default("DRAFT")
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
-  leads          Lead[]    @relation("MarketingCampaignLeads")
+  scheduledAt     DateTime?
+  status          String    @default("DRAFT")     // DRAFT | SCHEDULED | IN_PROGRESS | COMPLETED | FAILED | PAUSED | PUBLISHED
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // DIRECT campaign fields
+  description     String?
+  type            String    @default("BROADCAST") // BROADCAST | DRIP | AB_TEST
+  channels        String[]  @default([])
+  templateIds     Json?                            // { EMAIL: "id1", WHATSAPP: "id2" }
+  targetCount     Int       @default(0)
+  sentCount       Int       @default(0)
+  failedCount     Int       @default(0)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  tags            String[]  @default([])
+  createdBy       String?
+
+  // SOCIAL campaign fields
+  socialPlatforms String[]  @default([])           // ["FACEBOOK","INSTAGRAM","LINKEDIN"]
+  socialContent   Json?                            // { text, imageUrl, linkUrl, linkTitle }
+  socialPostIds   Json?                            // { FACEBOOK: "postId", INSTAGRAM: "mediaId", LINKEDIN: "urn" }
+
+  leads                  Lead[]    @relation("MarketingCampaignLeads")
   scheduledNotifications ScheduledNotification[]
-  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  socialAnalytics        SocialCampaignAnalytics[]
+  tenant                 Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([campaignKind])
 }
 
 model Lead {
@@ -485,6 +511,10 @@ model ScheduledNotification {
   errorLog    String?
   leadId      String?
   marketingCampaignId String?
+  // Delivery tracking timestamps
+  deliveredAt DateTime?
+  openedAt    DateTime?
+  clickedAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -549,4 +579,96 @@ model ChatMessage {
 
   @@index([conversationId])
   @@index([tenantId])
+}
+
+// ─── SOCIAL MEDIA ANALYTICS ──────────────────────────────────────────────────
+
+model SocialCampaignAnalytics {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  campaignId         String
+  platform           String   // FACEBOOK | INSTAGRAM | LINKEDIN
+  reach              Int      @default(0)
+  impressions        Int      @default(0)
+  reactions          Int      @default(0)
+  reactionsBreakdown Json?    // { like, love, wow, haha, sad, angry }
+  comments           Int      @default(0)
+  shares             Int      @default(0)
+  clicks             Int      @default(0)
+  saves              Int      @default(0)
+  videoViews         Int      @default(0)
+  engagementRate     Float    @default(0)
+  syncedAt           DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, platform])
+  @@index([tenantId])
+  @@index([campaignId])
+}
+
+// ─── PAID ADS CAMPAIGNS ───────────────────────────────────────────────────────
+
+model AdCampaign {
+  id              String    @id @default(uuid())
+  tenantId        String
+  name            String
+  description     String?
+
+  // Platform & Objective
+  platform        String    // META | GOOGLE | LINKEDIN
+  objective       String    @default("LEAD_GEN") // AWARENESS | TRAFFIC | LEAD_GEN | CONVERSIONS | ENGAGEMENT | APP_INSTALLS
+
+  // Status
+  status          String    @default("DRAFT") // DRAFT | ACTIVE | PAUSED | COMPLETED | FAILED | UNDER_REVIEW
+
+  // Budget (trending CRMs use daily+lifetime both)
+  budgetType      String    @default("DAILY") // DAILY | LIFETIME
+  budgetAmount    Float     @default(0)
+  currency        String    @default("INR")
+
+  // Targeting
+  targeting       Json?     // { ageMin, ageMax, genders, locations, interests, keywords, languages }
+
+  // Ad Creative
+  adCreative      Json?     // { headline, primaryText, description, imageUrl, videoUrl, ctaButton, destinationUrl, displayUrl }
+
+  // Schedule
+  startDate       DateTime?
+  endDate         DateTime?
+  scheduledAt     DateTime?
+
+  // External IDs — filled after platform push
+  externalCampaignId  String?
+  externalAdSetId     String?
+  externalAdId        String?
+  pushedAt            DateTime?
+
+  // Performance metrics — synced from platform APIs
+  impressions     Int       @default(0)
+  clicks          Int       @default(0)
+  spend           Float     @default(0)
+  leads           Int       @default(0)
+  conversions     Int       @default(0)
+  ctr             Float     @default(0)
+  cpc             Float     @default(0)
+  cpl             Float     @default(0)
+  roas            Float     @default(0)
+  frequency       Float     @default(0)
+  reach           Int       @default(0)
+
+  lastSyncedAt    DateTime?
+  createdBy       String?
+  tags            String[]  @default([])
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([platform])
+  @@index([status])
 }

@@ -308,6 +308,57 @@ export const ConnectorCredentials = {
     return { clientId, clientSecret, redirectUri };
   },
 
+  async getFacebookPage(tenantId: string): Promise<{ pageId: string; accessToken: string }> {
+    const config = await getConfig(tenantId);
+    const f = config.facebookpages || config.facebookPages || {};
+
+    const pageId = f.pageId || '';
+    const accessToken = f.accessToken || '';
+
+    if (!pageId || !accessToken) {
+      throw new ConnectorNotConfiguredError(
+        'Facebook Pages',
+        'Please configure your Facebook Page ID and Page Access Token in Settings → Connectors to post to Facebook.'
+      );
+    }
+
+    return { pageId, accessToken };
+  },
+
+  async getInstagram(tenantId: string): Promise<{ instagramAccountId: string; accessToken: string }> {
+    const config = await getConfig(tenantId);
+    const ig = config.instagrambusiness || config.instagramBusiness || {};
+
+    const instagramAccountId = ig.instagramAccountId || '';
+    const accessToken = ig.accessToken || '';
+
+    if (!instagramAccountId || !accessToken) {
+      throw new ConnectorNotConfiguredError(
+        'Instagram Business',
+        'Please configure your Instagram Business Account ID and Access Token in Settings → Connectors to post to Instagram.'
+      );
+    }
+
+    return { instagramAccountId, accessToken };
+  },
+
+  async getLinkedIn(tenantId: string): Promise<{ organizationId: string; accessToken: string }> {
+    const config = await getConfig(tenantId);
+    const li = config.linkedinpages || config.linkedinPages || {};
+
+    const organizationId = li.organizationId || '';
+    const accessToken = li.accessToken || '';
+
+    if (!organizationId || !accessToken) {
+      throw new ConnectorNotConfiguredError(
+        'LinkedIn Pages',
+        'Please configure your LinkedIn Organization ID and Access Token in Settings → Connectors to post to LinkedIn.'
+      );
+    }
+
+    return { organizationId, accessToken };
+  },
+
   async getStatusMap(tenantId: string): Promise<Record<string, { configured: boolean; source: 'tenant' | 'none' }>> {
     const config = await getConfig(tenantId);
     
@@ -317,7 +368,9 @@ export const ConnectorCredentials = {
     const statusMap: Record<string, { configured: boolean; source: 'tenant' | 'none' }> = {};
     for (const def of definitions) {
       const key = def.id.toLowerCase();
-      const connConfig = config[key] || {};
+      // Look up key case-insensitively in the tenant config object
+      const actualKey = Object.keys(config).find(k => k.toLowerCase() === key) || key;
+      const connConfig = config[actualKey] || {};
       
       // A connector is configured if the tenant has a config object for it and any field has an active value
       const fields = (def.fields as any[]) || [];

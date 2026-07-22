@@ -69,5 +69,6 @@ CentraCRM is a premium, high-performance CRM tailored for educational institutio
 ---
 
 ## 📄 Documentation Links
-- [User Manual](./USER_MANUAL.md) - How to use the CRM as an end-user.
+- [Product Documentation](./PRODUCT_DOCUMENTATION.md) - Deep technical overview, architecture, stack, and models.
+- [User Manual](./USER_MANUAL.md) - Comprehensive user and operations manual by roles.
 - [Walkthrough](./walkthrough.md) - History of recent feature implementations.

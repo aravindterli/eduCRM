@@ -450,12 +450,16 @@ const EditorDrawer = ({ open, template, onClose, onSave, loading }: EditorDrawer
               }
               className="w-full bg-[#F9F7F4] border border-[rgba(26,26,26,0.1)] rounded-xl px-4 py-3 text-sm text-[#1A1A1A] placeholder-[#1A1A1A]/30 focus:outline-none focus:border-[#1A1A1A]/30 focus:bg-white transition-all resize-none font-mono"
             />
-            {form.channel !== 'EMAIL' && (
+            {form.channel !== 'EMAIL' ? (
               <p className="text-[10px] text-[#1A1A1A]/40 text-right">
                 {form.content.length} characters
                 {form.channel === 'SMS' && form.content.length > 160 && (
                   <span className="text-amber-600 ml-1">· {Math.ceil(form.content.length / 160)} SMS parts</span>
                 )}
+              </p>
+            ) : (
+              <p className="text-[10px] text-[#1A1A1A]/40 leading-relaxed">
+                ℹ️ Any raw link (e.g., <code>https://example.com</code>) you include will be automatically converted to a styled, clickable, and tracked link.
               </p>
             )}
           </div>
@@ -480,20 +484,50 @@ const EditorDrawer = ({ open, template, onClose, onSave, loading }: EditorDrawer
             </div>
           </div>
 
-          {/* Variable Hints */}
-          <div className="bg-[#F9F7F4] rounded-xl p-4 border border-[rgba(26,26,26,0.06)]">
-            <p className="text-[11px] font-bold text-[#1A1A1A]/50 uppercase tracking-wider mb-2">Available Variables</p>
-            <div className="flex flex-wrap gap-1.5">
-              {['{{name}}', '{{email}}', '{{phone}}', '{{date}}', '{{programName}}', '{{institutionName}}'].map((v) => (
-                <code
-                  key={v}
-                  className="text-[10px] bg-white border border-[rgba(26,26,26,0.1)] rounded-md px-2 py-0.5 text-[#C2682A] font-mono cursor-pointer hover:bg-[#FFF3E8] transition-colors"
-                  onClick={() => setForm((f) => ({ ...f, content: f.content + v }))}
-                >
-                  {v}
-                </code>
-              ))}
+          {/* Variable & Link Helpers */}
+          <div className="bg-[#F9F7F4] rounded-xl p-4 border border-[rgba(26,26,26,0.06)] space-y-4">
+            <div>
+              <p className="text-[11px] font-bold text-[#1A1A1A]/50 uppercase tracking-wider mb-2">Available Variables</p>
+              <div className="flex flex-wrap gap-1.5">
+                {['{{name}}', '{{email}}', '{{phone}}', '{{date}}', '{{programName}}', '{{institutionName}}'].map((v) => (
+                  <code
+                    key={v}
+                    className="text-[10px] bg-white border border-[rgba(26,26,26,0.1)] rounded-md px-2 py-0.5 text-[#C2682A] font-mono cursor-pointer hover:bg-[#FFF3E8] transition-colors"
+                    onClick={() => setForm((f) => ({ ...f, content: f.content + v }))}
+                  >
+                    {v}
+                  </code>
+                ))}
+              </div>
             </div>
+
+            {form.channel === 'EMAIL' && (
+              <div>
+                <p className="text-[11px] font-bold text-[#1A1A1A]/50 uppercase tracking-wider mb-2">Insert Elements</p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({
+                      ...f,
+                      content: f.content + '<a href="https://example.com" style="color: #6366F1; text-decoration: underline;">Click Here</a>'
+                    }))}
+                    className="text-[10px] bg-white border border-[rgba(26,26,26,0.15)] rounded-md px-2.5 py-1 text-[#1A1A1A]/75 font-semibold hover:bg-gray-50 hover:text-black transition-colors"
+                  >
+                    🔗 Text Link
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({
+                      ...f,
+                      content: f.content + '<a href="https://example.com" style="display: inline-block; background-color: #1A1A1A; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 8px; font-weight: bold;">Click Here</a>'
+                    }))}
+                    className="text-[10px] bg-white border border-[rgba(26,26,26,0.15)] rounded-md px-2.5 py-1 text-[#1A1A1A]/75 font-semibold hover:bg-gray-50 hover:text-black transition-colors"
+                  >
+                    🔳 Styled Button
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

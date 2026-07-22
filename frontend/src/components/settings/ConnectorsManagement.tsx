@@ -12,7 +12,10 @@ export function ConnectorsManagement() {
     msg91: { authKey: '', senderId: '' },
     metaLeads: { verifyToken: '', accessToken: '', pageId: '', appSecret: '' },
     googleAds: { webhookKey: '' },
-    googlecalendar: { clientId: '', clientSecret: '', redirectUri: '' }
+    googlecalendar: { clientId: '', clientSecret: '', redirectUri: '' },
+    facebookpages: { pageId: '', accessToken: '' },
+    instagrambusiness: { instagramAccountId: '', accessToken: '' },
+    linkedinpages: { organizationId: '', accessToken: '' }
   });
   const [tenantId, setTenantId] = React.useState('');
   const [loading, setLoading] = React.useState(true);
@@ -103,7 +106,10 @@ export function ConnectorsManagement() {
           msg91: { ...config.msg91, ...data.config.msg91 },
           metaLeads: { ...config.metaLeads, ...data.config.metaLeads },
           googleAds: { ...config.googleAds, ...data.config.googleAds },
-          googlecalendar: { ...config.googlecalendar, ...data.config.googlecalendar, ...data.config.googleCalendar }
+          googlecalendar: { ...config.googlecalendar, ...data.config.googlecalendar, ...data.config.googleCalendar },
+          facebookpages: { ...config.facebookpages, ...data.config.facebookpages },
+          instagrambusiness: { ...config.instagrambusiness, ...data.config.instagrambusiness },
+          linkedinpages: { ...config.linkedinpages, ...data.config.linkedinpages }
         });
         setTenantId(data.tenantId);
       }
@@ -269,6 +275,24 @@ export function ConnectorsManagement() {
             G
           </div>
         );
+      case 'facebookpages':
+        return (
+          <div className="w-10 h-10 bg-[#1877F4] rounded-[8px] flex items-center justify-center text-white flex-shrink-0 font-bold text-lg shadow-sm">
+            f
+          </div>
+        );
+      case 'instagrambusiness':
+        return (
+          <div className="w-10 h-10 bg-[#E1306C] rounded-[8px] flex items-center justify-center text-white flex-shrink-0 font-bold text-lg shadow-sm animate-pulse" style={{ background: 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)' }}>
+            ig
+          </div>
+        );
+      case 'linkedinpages':
+        return (
+          <div className="w-10 h-10 bg-[#0A66C2] rounded-[8px] flex items-center justify-center text-white flex-shrink-0 font-bold text-lg shadow-sm">
+            in
+          </div>
+        );
       default:
         return (
           <div className="w-10 h-10 bg-slate-400 rounded-[8px] flex items-center justify-center text-white flex-shrink-0 shadow-sm">
@@ -286,6 +310,9 @@ export function ConnectorsManagement() {
       case 'MSG91': return 'Indian SMS gateway.';
       case 'MetaLeads': return 'Capture leads from Facebook/Instagram.';
       case 'GoogleAds': return 'Capture leads from Google Ads.';
+      case 'facebookpages': return 'Post updates to your Facebook Pages.';
+      case 'instagrambusiness': return 'Publish media to Instagram Business.';
+      case 'linkedinpages': return 'Share updates to LinkedIn Company Pages.';
       default: return 'Configure this connector.';
     }
   };

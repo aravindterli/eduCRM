@@ -23,6 +23,7 @@ import superadminRoutes from '../routes/superadmin.routes';
 import tenantRoutes from '../routes/tenant.routes';
 import marketingRoutes from '../routes/marketing.routes';
 import chatRoutes from '../routes/chat.routes';
+import adCampaignRoutes from '../routes/adCampaign.routes';
 import swaggerUi from 'swagger-ui-express';
 import { swaggerSpec } from './swagger';
 
@@ -98,6 +99,7 @@ app.use('/api/v1/superadmin', superadminRoutes);
 app.use('/api/v1/tenant', tenantRoutes);
 app.use('/api/v1/marketing', marketingRoutes);
 app.use('/api/v1/chat', chatRoutes);
+app.use('/api/v1/ads', adCampaignRoutes);
 
 app.get('/api/v1/ping', (req, res) => res.send('pong')); // Added ping endpoint
 

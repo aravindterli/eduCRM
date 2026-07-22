@@ -45,7 +45,7 @@ export default function AudienceBuilder({
     setPreviewing(true);
     try {
       const token = localStorage.getItem('centracrm_token');
-      const res   = await fetch(`${apiUrl}/marketing/audience/preview`, {
+      const res   = await fetch(`${apiUrl}/marketing/audience-preview`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body:    JSON.stringify(filters),
